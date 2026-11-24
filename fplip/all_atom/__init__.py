@@ -36,9 +36,10 @@ __all__ = [
     'load_complex',
 ]
 
-def _analyze_complex(pdb_file: str, as_string: bool = False):
+def _analyze_complex(pdb_file: str, as_string: bool = False,
+                     cfg_kwgs: Dict[str, Any] = None):
     """Helper method to analyze a PDB file."""
-    mol = MoleculeComplex()
+    mol = MoleculeComplex(cfg_kwgs)
     mol.load_pdb(pdb_file, as_string=as_string)
     props = AtomProperties(mol.atom_container)
     detector = UnifiedInteractionDetector(mol.atom_container, props, mol.residues)
@@ -48,5 +49,5 @@ def _analyze_complex(pdb_file: str, as_string: bool = False):
 
 if __name__ == '__main__':
     # interactions, mol, props = _analyze_complex('test_data/GPCR_pep.pdb')
-    interactions, mol, props = _analyze_complex('plip/test/pdb/1vsn.pdb')
+    interactions, mol, props = _analyze_complex('fplip/test/pdb/1vsn.pdb')
     print(interactions)
