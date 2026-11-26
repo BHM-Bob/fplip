@@ -284,7 +284,7 @@ class CudaInteractionDetector(UnifiedInteractionDetector):
         # Convert all coordinates to backend arrays for consistency
         don_coords = self.atom_container.coords_array[self._hbond_don_idxs]  # [n_pairs, 3]
         h_coords = self.atom_container.coords_array[self._hbond_donh_idxs]    # [n_pairs, 3]
-        acc_coords = self._all_hba_coords  # [n_hba, 3]
+        acc_coords = self.backend.to_device(self._all_hba_coords)  # [n_hba, 3]
 
         dist_ad_matrix = self._index_dist_matrix(self._hbond_don_idxs, self._hbond_acc_idxs)
         dist_ah_matrix = self._index_dist_matrix(self._hbond_donh_idxs, self._hbond_acc_idxs)
@@ -317,7 +317,7 @@ class CudaInteractionDetector(UnifiedInteractionDetector):
         
         pair_idxs, acc_idxs = self.backend.argwhere(valid_mask)
 
-        # Acceptor angle (H···A-Y), matching the CPU detector.
+        # Acceptor angle (H···A-Y).
         if self._hba_y_coords is not None:
             vec_ha_sel = vec_ha[pair_idxs, acc_idxs]
             vec_ah_sel = -vec_ha_sel

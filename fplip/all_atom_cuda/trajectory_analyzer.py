@@ -25,8 +25,6 @@ from fplip.all_atom_cuda.cuda_detector import (CudaInteractionDetector,
 from fplip.all_atom_cuda.cupy_backend import CuPyBackend
 from fplip.all_atom_cuda.numpy_backend import NumPyBackend
 from fplip.all_atom_cuda.torch_backend import TorchBackend
-from fplip.basic import config
-from fplip.basic.logger import logger
 
 
 class TrajectoryAnalyzer(_TrajectoryAnalyzer):
