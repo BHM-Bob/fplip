@@ -116,11 +116,6 @@ class CudaInteractionDetector(UnifiedInteractionDetector):
         ## Hydrogen bonds
         if self._has_explicit_h:
             self._detect_hbonds_case1_vectorized()
-        elif config.ALLOW_HEAVY_ATOM_HBOND:
-            # Use distance-only detection for heavy atom H-bonds (optional, less reliable)
-            logger.info("Using heavy atom H-bond detection (distance-only). "
-                       "Note: Results may be less reliable without explicit hydrogens.")
-            self._detect_hbonds_without_h()
         ## Salt bridges
         self._detect_saltbridges()
         ## Pistack interactions
@@ -378,49 +373,6 @@ class CudaInteractionDetector(UnifiedInteractionDetector):
                 objs={'donor': donor, 'h_atom': h_atom, 'acceptor': hba}
             )
             self.interactions['hbond'].append(interaction)
-
-    def _detect_hbonds_without_h(self):
-        """Detect H-bonds without explicit hydrogens (backend-accelerated)."""
-        # Convert all coordinates to backend arrays for consistency
-        dist_ad_matrix = self._index_dist_matrix(self._hbond_don_idxs, self._hbond_acc_idxs)
-
-        dist_mask = (dist_ad_matrix >= 2.5) & (dist_ad_matrix <= 3.5)
-        remain_mask = self._index_dist_matrix(self._hbond_don_idxs, self._hbond_acc_idxs, self._remain_mask)
-        final_mask = dist_mask & remain_mask
-
-        if not final_mask.any():
-            return 
-        
-        pair_idxs, acc_idxs = self.backend.argwhere(final_mask)
-        dists_ad = dist_ad_matrix[pair_idxs, acc_idxs]
-        dists_ad = self.backend.to_numpy(dists_ad)
-        for pair_idx, acc_idx, dist_ad in zip(pair_idxs, acc_idxs, dists_ad):
-            pair_idx, acc_idx = int(pair_idx), int(acc_idx)
-            donor = self._hbond_don_idxs[pair_idx]
-            hba = self._all_hba[acc_idx]
-
-            interaction = Interaction(
-                type='hbond_heavy_atom',
-                res_a_name=donor.resname,
-                res_a_chain=donor.chain,
-                res_a_num=donor.resnum,
-                res_b_name=hba.resname,
-                res_b_chain=hba.chain,
-                res_b_num=hba.resnum,
-                atom_a_name=donor.atom_name,
-                atom_a_idx=donor.idx,
-                atom_b_name=hba.atom_name,
-                atom_b_idx=hba.idx,
-                distance=dist_ad,
-                angle=None,
-                details={
-                    'type': 'heavy_atom',
-                    'note': 'No explicit H, distance-only criteria (less reliable)',
-                    'donor_idx': donor.idx,
-                    'acceptor_idx': hba.idx
-                }
-            )
-            self.interactions['hbond_heavy_atom'].append(interaction)
 
     def _detect_saltbridges(self):
         """Detect salt bridges with backend-accelerated distance calculation."""

@@ -315,7 +315,10 @@ class AtomProperties:
                 else:
                     self._precompute_acceptor_y_atom(atom)
             
-            # Check if atom is H-bond donor
+            # Check if atom is H-bond donor. OpenBabel's IsHbondDonor() already
+            # reflects the explicit hydrogens, so only donors with attached H
+            # are registered. No topology fallback is needed: a donor without
+            # H coordinates cannot contribute to H-bond detection.
             if (atom._TYPE == 'MDWAtomInfo' and atom.atomic_num == 8) or obatom.IsHbondDonor():
                 # Find attached hydrogens
                 if atom._TYPE == 'MDWAtomInfo':
@@ -325,10 +328,6 @@ class AtomProperties:
                                   if self.atom_container[idx].is_hydrogen]
                 if attached_h:
                     self.hbond_donors[atom.idx] = sorted(attached_h)
-            else:
-                # Fallback: For PDB files without hydrogens, identify potential donors
-                # N-H and O-H groups where hydrogens are not explicitly present
-                self._identify_potential_donors(atom)
     
     def _precompute_acceptor_y_atom(self, atom: AtomInfo):
         """Pre-compute the Y atom (covalently bonded heavy atom) for an H-bond acceptor.
@@ -348,55 +347,6 @@ class AtomProperties:
                 self.hbond_acceptor_y_atoms[atom.idx] = neighbor_idx
                 self.hbond_acceptor_hybridization[atom.idx] = atom.hybridization
                 break
-    
-    def _identify_potential_donors(self, atom):
-        """
-        Identify potential H-bond donors for PDB files without explicit hydrogens.
-
-        This method identifies N and O atoms that would typically have H atoms attached
-        in a complete structure.
-        """
-        # Skip if already identified as donor
-        if atom.idx in self.hbond_donors:
-            return
-
-        atomic_num = atom.atomic_num
-        resname = atom.resname
-        atom_name = atom.atom_name
-        
-        # Nitrogen donors (backbone and side chain)
-        if atomic_num == 7:  # Nitrogen
-            # Backbone amide N (except proline)
-            if atom_name == 'N' and resname != 'PRO':
-                self.hbond_donors[atom.idx] = []
-                return
-            
-            # Side chain donors
-            if resname == 'ASN' and atom_name == 'ND2':
-                self.hbond_donors[atom.idx] = []
-            elif resname == 'GLN' and atom_name == 'NE2':
-                self.hbond_donors[atom.idx] = []
-            elif resname == 'ARG' and atom_name in ['NE', 'NH1', 'NH2']:
-                self.hbond_donors[atom.idx] = []
-            elif resname == 'HIS' and atom_name in ['ND1', 'NE2']:
-                self.hbond_donors[atom.idx] = []
-            elif resname == 'LYS' and atom_name == 'NZ':
-                self.hbond_donors[atom.idx] = []
-            elif resname == 'TRP' and atom_name == 'NE1':
-                self.hbond_donors[atom.idx] = []
-        
-        # Oxygen donors (hydroxyl groups)
-        elif atomic_num == 8:  # Oxygen
-            # Serine, Threonine, Tyrosine hydroxyl
-            if resname == 'SER' and atom_name == 'OG':
-                self.hbond_donors[atom.idx] = []
-            elif resname == 'THR' and atom_name == 'OG1':
-                self.hbond_donors[atom.idx] = []
-            elif resname == 'TYR' and atom_name == 'OH':
-                self.hbond_donors[atom.idx] = []
-            # Terminal carboxyl (can be donor in some contexts)
-            elif atom_name == 'OXT':
-                self.hbond_donors[atom.idx] = []
     
     def _identify_charges(self):
         """Identify charged groups.

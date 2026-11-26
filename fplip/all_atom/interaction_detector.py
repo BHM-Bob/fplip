@@ -69,7 +69,7 @@ class UnifiedInteractionDetector:
             'hydrophobic': [],
             'hbond': [],
             'hbond_possible': [],  # H-bonds filtered by refinement (salt bridge, duplicate donors)
-            'hbond_heavy_atom': [],  # H-bonds detected without explicit hydrogens (less reliable)
+            'hbond_heavy_atom': [],  # Reserved for compatibility; all-atom no longer emits these
             'saltbridge': [],
             'pistacking': [],
             'pication': [],
@@ -225,7 +225,7 @@ class UnifiedInteractionDetector:
         self._has_explicit_h = any(len(h_atoms) > 0 for _, h_atoms in self._all_hbd)
 
         # Pre-compute H-bond related coordinates for vectorized operations
-        # Cache all_hba coordinates (used by both _detect_hbonds_with_h and _detect_hbonds_without_h)
+        # Cache all_hba coordinates (used by _detect_hbonds_with_h)
         if self._all_hba:
             self._all_hba_coords = self.atom_container.get_atom_coords_array_from_atoms(self._all_hba)
         else:
@@ -252,18 +252,9 @@ class UnifiedInteractionDetector:
             self._hba_y_coords = np.array(y_coords_list, dtype=np.float64)
             self._hba_hybridization = np.array(hyb_list, dtype=np.int32)
 
-        # Pre-compute all_hbd donor coordinates for _detect_hbonds_without_h Case 2
-        # Extract donor atoms (first element of each tuple) from all_hbd
-        if self._all_hbd:
-            self._all_hbd_donor_atoms = [donor for donor, _ in self._all_hbd]
-            self._all_hbd_donor_coords = self.atom_container.get_atom_coords_array_from_atoms(self._all_hbd_donor_atoms)
-        else:
-            self._all_hbd_donor_atoms = []
-            self._all_hbd_donor_coords = np.array([]).reshape(0, 3)
-
         self._all_hbd_pairs = []
         if self._has_explicit_h:
-            # Flatten and cache all_hbd pairs for Case 2
+            # Flatten and cache all_hbd pairs for detection
             for donor, h_atoms in self._all_hbd:
                 for h_atom in h_atoms:
                     self._all_hbd_pairs.append((donor, h_atom))
@@ -574,19 +565,12 @@ class UnifiedInteractionDetector:
         if self._has_explicit_h:
             # Use explicit hydrogen geometry
             self._detect_hbonds_with_h(residue, all_hba, all_hbd)
-        elif config.ALLOW_HEAVY_ATOM_HBOND:
-            # Use distance-only detection for heavy atom H-bonds (optional, less reliable)
-            logger.info("Using heavy atom H-bond detection (distance-only). "
-                       "Note: Results may be less reliable without explicit hydrogens.")
-            self._detect_hbonds_without_h(residue, all_hba, all_hbd)
         else:
-            # Skip H-bond detection without explicit hydrogens (default behavior)
-            # H-bond detection requires explicit hydrogens for scientific reliability
-            # Use debug level to avoid spamming logs - this is expected behavior for many structures
+            # H-bond detection requires explicit hydrogens.
+            # Use debug level to avoid spamming logs - this is expected for unprotonated PDBs.
             logger.debug("No explicit hydrogens found in residue %s %s %s. "
                         "H-bond detection skipped for this residue. "
-                        "Provide a protonated PDB or use NOHYDRO=False for automatic protonation. "
-                        "Set config.ALLOW_HEAVY_ATOM_HBOND=True for distance-only detection.",
+                        "Provide a protonated PDB or use NOHYDRO=False for automatic protonation.",
                         residue.resname, residue.chain, residue.resnum)
             return
 
@@ -867,121 +851,6 @@ class UnifiedInteractionDetector:
             )
             self.interactions['hbond'].append(interaction)
 
-    def _detect_hbonds_without_h(self, residue: Residue, all_hba: List, all_hbd: List):
-        """
-        Detect H-bonds without explicit hydrogens (for standard PDB files).
-        Uses distance-only criteria between donor and acceptor heavy atoms.
-        Results are stored separately in 'hbond_heavy_atom' to distinguish from
-        standard H-bonds with explicit hydrogens.
-
-        Optimized: Uses vectorized distance calculation with scipy.spatial.distance.cdist
-        for efficient batch processing of all donor-acceptor pairs.
-        """
-        # Case 1: Residue is donor, other is acceptor
-        if residue.hbond_donors and all_hba:
-            # Extract donor atoms (first element of each tuple)
-            residue_donors = [donor for donor, _ in residue.hbond_donors]
-
-            # Get coordinates for vectorized calculation
-            donor_coords = self.atom_container.get_atom_coords_array_from_atoms(residue_donors)
-            # Use pre-computed HBA coordinates from _precompute_cached_data
-            hba_coords = self._all_hba_coords
-
-            # Vectorized distance calculation using cdist
-            dist_matrix = cdist(donor_coords, hba_coords)
-
-            # Apply distance filter: 2.5-3.5 Å
-            valid_mask = (dist_matrix >= 2.5) & (dist_matrix <= 3.5)
-            valid_indices = np.argwhere(valid_mask)
-
-            for i, j in valid_indices:
-                donor = residue_donors[i]
-                hba = all_hba[j]
-
-                # Skip if same atom
-                if donor.idx == hba.idx:
-                    continue
-
-                # Skip if same residue (unless it's a ligand)
-                if self._should_skip_interaction(residue, donor, hba):
-                    continue
-
-                interaction = Interaction(
-                    type='hbond_heavy_atom',
-                    res_a_name=donor.resname,
-                    res_a_chain=donor.chain,
-                    res_a_num=donor.resnum,
-                    res_b_name=hba.resname,
-                    res_b_chain=hba.chain,
-                    res_b_num=hba.resnum,
-                    atom_a_name=donor.atom_name,
-                    atom_a_idx=donor.idx,
-                    atom_b_name=hba.atom_name,
-                    atom_b_idx=hba.idx,
-                    distance=float(dist_matrix[i, j]),
-                    angle=None,
-                    details={
-                        'type': 'heavy_atom',
-                        'note': 'No explicit H, distance-only criteria (less reliable)',
-                        'donor_idx': donor.idx,
-                        'acceptor_idx': hba.idx
-                    }
-                )
-                self.interactions['hbond_heavy_atom'].append(interaction)
-
-        # DEV NOTE: case 2 is redundant with case 1
-        # # Case 2: Residue is acceptor, other is donor
-        # if residue.hbond_acceptors and all_hbd:
-        #     # Use pre-computed donor atoms and coordinates from _precompute_cached_data
-        #     all_donors = self._all_hbd_donor_atoms
-
-        #     # Get coordinates for vectorized calculation
-        #     acc_coords = np.array([acc.coords for acc in residue.hbond_acceptors])
-        #     # Use pre-computed donor coordinates
-        #     donor_coords = self._all_hbd_donor_coords
-
-        #     # Vectorized distance calculation using cdist
-        #     dist_matrix = cdist(acc_coords, donor_coords)
-
-        #     # Apply distance filter: 2.5-3.5 Å
-        #     valid_mask = (dist_matrix >= 2.5) & (dist_matrix <= 3.5)
-        #     valid_indices = np.argwhere(valid_mask)
-
-        #     for i, j in valid_indices:
-        #         acc = residue.hbond_acceptors[i]
-        #         donor = all_donors[j]
-
-        #         # Skip if same atom
-        #         if acc.idx == donor.idx:
-        #             continue
-
-        #         # Skip if same residue (unless it's a ligand)
-        #         if self._should_skip_interaction(residue, acc, donor):
-        #             continue
-
-        #         interaction = Interaction(
-        #             type='hbond_heavy_atom',
-        #             res_a_name=acc.resname,
-        #             res_a_chain=acc.chain,
-        #             res_a_num=acc.resnum,
-        #             res_b_name=donor.resname,
-        #             res_b_chain=donor.chain,
-        #             res_b_num=donor.resnum,
-        #             atom_a_name=acc.atom_name,
-        #             atom_a_idx=acc.idx,
-        #             atom_b_name=donor.atom_name,
-        #             atom_b_idx=donor.idx,
-        #             distance=float(dist_matrix[i, j]),
-        #             angle=None,
-        #             details={
-        #                 'type': 'heavy_atom',
-        #                 'note': 'No explicit H, distance-only criteria (less reliable)',
-        #                 'donor_idx': donor.idx,
-        #                 'acceptor_idx': acc.idx
-        #             }
-        #         )
-        #         self.interactions['hbond_heavy_atom'].append(interaction)
-    
     def _detect_saltbridges(self, residue: Residue):
         """Detect salt bridges between charged residues using vectorized distance calculation.
 
@@ -1695,9 +1564,11 @@ class UnifiedInteractionDetector:
         water_residues = {r._hash: r for r in self.residues if r.is_water and not r.is_skip}
         if not water_residues:
             return
-        # Combine standard H-bonds and heavy atom H-bonds involving water for water bridge detection
-        all_hbonds = self.interactions['hbond'] + self.interactions['hbond_heavy_atom']
-        all_hbonds = list(filter(lambda hb: hb.objs['donor'].residue_obj.is_water or hb.objs['acceptor'].residue_obj.is_water, all_hbonds))
+        # Only explicit-hydrogen H-bonds can participate in water bridges
+        all_hbonds = [
+            hb for hb in self.interactions['hbond']
+            if hb.objs['donor'].residue_obj.is_water or hb.objs['acceptor'].residue_obj.is_water
+        ]
         res2hbonds = defaultdict(list)
         for hb in all_hbonds:
             if hb.objs['acceptor'].residue_obj._hash in water_residues:

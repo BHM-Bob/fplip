@@ -112,11 +112,6 @@ class TrajectoryAnalyzer(_TrajectoryAnalyzer):
         ## Hydrogen bonds
         if self.detector._has_explicit_h:
             self.detector._detect_hbonds_case1_vectorized()
-        elif config.ALLOW_HEAVY_ATOM_HBOND:
-            # Use distance-only detection for heavy atom H-bonds (optional, less reliable)
-            logger.info("Using heavy atom H-bond detection (distance-only). "
-                       "Note: Results may be less reliable without explicit hydrogens.")
-            self.detector._detect_hbonds_without_h()
         ## Salt bridges
         self.detector._detect_saltbridges()
         ## Pistack interactions
