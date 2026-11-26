@@ -134,6 +134,33 @@ METAL_DIST_MAX_K = 3.2  # Metal-specific max distance for K (looser, avoids fals
 METAL_GEOM_RMS_MAX = 25.0  # Max RMS deviation for metal coordination geometry matching (degrees)
 METAL_GEOM_ANGLE_TOL = 30.0  # Angle tolerance for geometry matching (degrees)
 
+# Metal-specific coordination cutoffs used when deciding whether a ring nitrogen
+# lone pair is donated to a metal (imidazole protonation handling).
+METAL_DIST_THRESHOLDS = {
+    'ZN': METAL_DIST_MAX_ZN,
+    'MG': METAL_DIST_MAX_MG,
+    'FE': METAL_DIST_MAX_FE,
+    'FE2': METAL_DIST_MAX_FE,
+    'FE3': METAL_DIST_MAX_FE,
+    'FE4': METAL_DIST_MAX_FE,
+    'K': METAL_DIST_MAX_K,
+}
+
+# Protonation handling for imidazole rings (His and ligand imidazoles).
+# Residue-name hints are used only when no explicit ring hydrogen is present.
+PROTONATION_HINTS = {
+    'HID': 'HID', 'HSD': 'HID',
+    'HIE': 'HIE', 'HSE': 'HIE',
+    'HIP': 'HIP', 'HSP': 'HIP',
+}
+# Fallback when a 5-membered ring with two N atoms carries no explicit hydrogen
+# and no residue-name hint. 'protonated' -> imidazolium (+1);
+# 'neutral' -> both ring nitrogens are acceptors.
+IMIDAZOLE_NO_H_DEFAULT = 'protonated'
+
+# Non-standard residue names that must be treated as protein residues.
+PROTEIN_RESIDUE_ALIASES = {'HID', 'HIE', 'HIP', 'HSD', 'HSE', 'HSP'}
+
 # Other thresholds
 MAX_COMPOSITE_LENGTH = 200  # Filter out ligands with more than 200 fragments
 
