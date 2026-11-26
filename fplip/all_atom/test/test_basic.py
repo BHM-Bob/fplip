@@ -7,16 +7,62 @@ aligned with original PLIP test cases.
 
 import random
 import unittest
+from collections import Counter
 from pathlib import Path
 
 import numpy
 
 from fplip.all_atom.molecule_complex import MoleculeComplex
+from fplip.basic import config
 from fplip.basic.supplemental import (centroid, cluster_doubles, euclidean3d,
                                       normalize_vector, projection, vecangle,
                                       vector)
 
 TEST_DIR = Path(__file__).parent.parent.parent / 'test'
+
+
+class TestComponentTypes(unittest.TestCase):
+    """Component typing (protein / ligand / water / ion) consistency checks.
+
+    Expected values are the exact atom counts of the input file, loaded with
+    NOHYDRO=True so that no hydrogens are added and the counts stay stable.
+    """
+
+    def setUp(self):
+        self._nohydro = config.NOHYDRO
+        config.NOHYDRO = True
+
+    def tearDown(self):
+        config.NOHYDRO = self._nohydro
+
+    def test_component_type_counts_4gql(self):
+        mol = MoleculeComplex()
+        mol.load_pdb(TEST_DIR / 'pdb' / '4gql.pdb')
+        counts = Counter(atom.component_type for atom in mol.atom_container)
+        self.assertEqual(
+            dict(counts),
+            {'protein': 2701, 'ligand': 134, 'water': 303, 'ion': 5},
+        )
+        self.assertEqual(sum(counts.values()), 3143,
+                         'every atom must be assigned to exactly one component')
+        self.assertNotIn('unknown', counts)
+
+    def test_protonation_residue_aliases_are_protein(self):
+        """HID/HIE/HIP/HSD/HSE/HSP must not fall back to the ligand component."""
+        text = (TEST_DIR / 'pdb' / '1rmd.pdb').read_text()
+        renamed = []
+        for line in text.splitlines(True):
+            if line.startswith(('ATOM  ', 'HETATM')) and line[17:20] == 'HIS':
+                line = line[:17] + 'HID' + line[20:]
+            renamed.append(line)
+
+        mol = MoleculeComplex()
+        mol.load_pdb(''.join(renamed), as_string=True)
+        counts = Counter(atom.component_type for atom in mol.atom_container)
+        # Same composition as the original file: 911 protein atoms, no ligand.
+        self.assertEqual(dict(counts), {'protein': 911, 'water': 52, 'ion': 4})
+        self.assertIn('HID', {res.resname for res in mol.residues})
+
 
 class TestLigandSupport(unittest.TestCase):
     """Test for support of different ligands"""

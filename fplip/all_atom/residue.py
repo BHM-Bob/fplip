@@ -83,20 +83,28 @@ class Residue:
                 self._precompute_charge_groups()
             self.atom_idxs = [atom.idx for atom in self.atoms]
     
-    def _precompute_charge_groups(self):
+    def _precompute_charge_groups(self, charge_types: Dict[int, str] = None,
+                                  ring_map: Dict[int, tuple] = None):
         """Pre-compute charge groups for salt bridge detection.
-        
+
         Groups charged atoms by functional group and pre-calculates charge centers.
         This ensures each functional group (e.g., each carboxylate, each guanidinium)
-        is treated as a separate charge center, aligning with main PLIP's approach.
-        
+        is treated as a separate charge center.
+
         This is critical for small molecules with multiple charged groups that may be
         spatially distant (e.g., citrate with three carboxylates).
-        
+
         For protein residues:
         - ARG: All 3 N atoms (NE, NH1, NH2) form one guanidinium group, centered at CZ
         - LYS: NZ forms its own group
         - ASP/GLU: Both O atoms form one carboxylate group, centered at their centroid
+        - HIS imidazolium: both ring N atoms form one group, centered at their centroid
+
+        Args:
+            charge_types: atom index -> charge type, used to keep only real
+                imidazolium atoms in the imidazolium grouping.
+            ring_map: atom index -> imidazole ring id, so several imidazole
+                rings in one residue stay in separate charge groups.
         """
         # Group positive charges by functional group
         if self.pos_charged:
@@ -139,60 +147,42 @@ class Residue:
                     groups[key].append(c_atom)
                     assigned_atoms.add(c_atom.idx)
             
-            # Identify imidazolium groups (His sidechain or small molecule imidazole)
-            # Imidazolium is a 5-membered ring with 2 N atoms sharing one positive charge
-            imidazolium_groups = []  # List of (n_atom1, n_atom2) tuples
-            imidazolium_n_atoms = set()
-            
-            # Find all imidazolium N atoms (marked as 'imidazolium' type)
-            imidazolium_atoms = [a for a in self.pos_charged 
-                                 if a.idx not in assigned_atoms]
-            
-            # Group them by ring membership
-            # For standard HIS: ND1 and NE2 are the two ring N atoms
-            # For small molecules: need to check if they are in the same 5-membered ring
-            if len(imidazolium_atoms) >= 2:
-                # Try to pair N atoms that are part of the same ring
-                # In a 5-membered imidazole ring, the two N atoms are separated by one C atom
-                for i, atom1 in enumerate(imidazolium_atoms):
-                    if atom1.idx in imidazolium_n_atoms:
-                        continue
-                    neighbors1 = list(pybel.ob.OBAtomAtomIter(atom1.obatom))
-                    # Find neighbors that are also imidazolium atoms
-                    for atom2 in imidazolium_atoms[i+1:]:
-                        if atom2.idx in imidazolium_n_atoms:
-                            continue
-                        # Check if they share a common ring (both connected to same C or part of 5-membered ring)
-                        neighbors2 = list(pybel.ob.OBAtomAtomIter(atom2.obatom))
-                        # Get C neighbors of each N
-                        c_neighbors1 = {n.GetIdx() for n in neighbors1 if n.GetAtomicNum() == 6}
-                        c_neighbors2 = {n.GetIdx() for n in neighbors2 if n.GetAtomicNum() == 6}
-                        # If they share a C neighbor or are in same ring context, group them
-                        if c_neighbors1 & c_neighbors2 or self._are_in_same_imidazole_ring(atom1, atom2):
-                            imidazolium_groups.append((atom1, atom2))
-                            imidazolium_n_atoms.add(atom1.idx)
-                            imidazolium_n_atoms.add(atom2.idx)
-                            break
-                
-                # Also handle single N atoms (e.g., if only one is marked as charged)
+            # Identify imidazolium groups (His sidechain or small molecule imidazole).
+            # The positive charge is delocalised over both ring nitrogens, so the
+            # two N atoms of one ring form a single charge group. Grouping is by
+            # ring id when available, which also supports several imidazole rings
+            # in one ligand.
+            imidazolium_atoms = [a for a in self.pos_charged
+                                 if a.idx not in assigned_atoms
+                                 and (charge_types is None
+                                      or charge_types.get(a.idx) == 'imidazolium')]
+
+            if ring_map:
+                by_ring = defaultdict(list)
+                ungrouped = []
                 for atom in imidazolium_atoms:
-                    if atom.idx not in imidazolium_n_atoms:
-                        # Single imidazolium N - treat as its own group
-                        imidazolium_groups.append((atom,))
-                        imidazolium_n_atoms.add(atom.idx)
-            elif len(imidazolium_atoms) == 1:
-                # Single imidazolium N atom
-                imidazolium_groups.append((imidazolium_atoms[0],))
-                imidazolium_n_atoms.add(imidazolium_atoms[0].idx)
-            
-            # Group imidazolium atoms together
+                    ring_id = ring_map.get(atom.idx)
+                    if ring_id is None:
+                        ungrouped.append(atom)
+                    else:
+                        by_ring[ring_id].append(atom)
+                for ring_id, ring_atoms in by_ring.items():
+                    key = (self.resname, self.chain, self.resnum, 'imidazolium', ring_id)
+                    for atom in ring_atoms:
+                        groups[key].append(atom)
+                        assigned_atoms.add(atom.idx)
+                imidazolium_groups = [[a] for a in ungrouped]
+            else:
+                # No ring information: keep each charged N in its own group.
+                imidazolium_groups = [[a] for a in imidazolium_atoms]
+
+            # Group imidazolium atoms that could not be assigned to a ring
             for n_atoms in imidazolium_groups:
-                # Use the first N atom's index as the group key, but include all N atoms
                 key = (self.resname, self.chain, self.resnum, 'imidazolium', n_atoms[0].idx)
                 for atom in n_atoms:
                     groups[key].append(atom)
                     assigned_atoms.add(atom.idx)
-            
+
             # Group remaining atoms by individual atom (LYS NZ, etc.)
             for atom in self.pos_charged:
                 if atom.idx in assigned_atoms:
@@ -326,45 +316,6 @@ class Residue:
                     center = np.mean([a.coords for a in atoms], axis=0)
                 
                 self.neg_charged_groups[key] = (atoms, center)
-    
-    def _are_in_same_imidazole_ring(self, atom1, atom2):
-        """Check if two N atoms are part of the same 5-membered imidazole ring.
-        
-        An imidazole ring is a 5-membered aromatic ring with exactly 2 N atoms.
-        The two N atoms are typically separated by one C atom in the ring.
-        
-        Args:
-            atom1, atom2: AtomInfo objects for the two N atoms
-            
-        Returns:
-            bool: True if they are in the same imidazole ring
-        """
-        # Get the parent molecule
-        if not atom1.obatom or not atom2.obatom:
-            return False
-        
-        obmol = atom1.obatom.GetParent()
-        if not obmol:
-            return False
-        
-        # Get all rings in the molecule
-        rings = list(obmol.GetSSSR())
-        
-        for ring in rings:
-            ring_indices = list(ring._path)
-            
-            # Check if both atoms are in this ring
-            if atom1.idx in ring_indices and atom2.idx in ring_indices:
-                # Check if it's a 5-membered ring
-                if len(ring_indices) == 5:
-                    # Count N atoms in the ring
-                    n_count = sum(1 for idx in ring_indices 
-                                  if obmol.GetAtom(idx).GetAtomicNum() == 7)
-                    # Imidazole has exactly 2 N atoms
-                    if n_count == 2:
-                        return True
-        
-        return False
     
     def _determine_residue_type(self):
         """Determine the type of this residue"""

@@ -6,6 +6,8 @@ for all atoms in a molecular structure, including:
 - Intra-molecular interactions (within ligands, proteins, etc.)
 - Inter-molecular interactions (ligand-protein, protein-protein, etc.)
 """
+from typing import Dict, Any
+
 from fplip.all_atom.atom_container import AtomContainer, AtomInfo
 from fplip.all_atom.atom_properties import AtomProperties
 from fplip.all_atom.interaction_catalog import InteractionCatalog

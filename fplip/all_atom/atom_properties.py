@@ -57,6 +57,9 @@ class AtomProperties:
 
         self.rings: List[Dict] = []  # Aromatic/planar/imidazolium rings for pi-stacking and pi-cation detection
         self.all_sssr_rings: List[Dict] = []  # All SSSR rings (including non-aromatic, non-planar) for hydrophobic filtering
+        # Imidazole states (see _classify_imidazole) and atom -> ring id lookup.
+        self.imidazole_rings: List[Dict] = []
+        self.atom_to_imidazole_ring: Dict[int, Tuple[int, ...]] = {}
         # atom_idx -> ring-system id. Rings fused/bridged/spiro (sharing >= 1 atom) are
         # merged into one rigid system; atoms outside small rings are absent.
         self.ring_system: Dict[int, int] = {}
@@ -98,12 +101,13 @@ class AtomProperties:
         # hydrophobic topological filter; build it once from the bond list.
         self._build_bond_adjacency()
 
-        # Charges must be identified first to filter pos_charged atoms from hbond acceptors
-        self._identify_rings()  # Rings before charges to provide imidazolium info
+        # Metals are needed by the imidazole classifier: a deprotonated ring
+        # nitrogen whose lone pair coordinates a metal cannot be an acceptor.
+        self._identify_metals()
+        self._identify_rings()  # Rings before charges, provides imidazole states
         self._identify_charges()  # Charges before hbond to filter pos_charged from acceptors
         self._identify_hbond_properties()  # H-bond after charges to use pos_charged filter
         self._identify_hydrophobic()
-        self._identify_metals()
         self._identify_halogen()
         
         logger.info(f'Properties identified: '
@@ -279,7 +283,7 @@ class AtomProperties:
             #   delocalised into the adjacent C=O / C=S.
             # Level 4 - positively charged atom: reject; the lone pair is either
             #   used by a bond or consumed by a proton (Lys NZ, Arg NE/NH1/NH2,
-            #   His ND1/NE2).
+            #   charged imidazolium ring nitrogen).
             # Level 5 - zero lone pairs: reject atoms whose computed capacity is
             #   0 (e.g. N-oxide) even if OpenBabel still flags them.
             # Level 6 - register: store the atom and its capacity, which
@@ -328,6 +332,10 @@ class AtomProperties:
                                   if self.atom_container[idx].is_hydrogen]
                 if attached_h:
                     self.hbond_donors[atom.idx] = sorted(attached_h)
+
+        # Imidazole roles are decided by the ring classifier rather than by
+        # OpenBabel, whose perception breaks down for metal-coordinated rings.
+        self._apply_imidazole_hbonds()
     
     def _precompute_acceptor_y_atom(self, atom: AtomInfo):
         """Pre-compute the Y atom (covalently bonded heavy atom) for an H-bond acceptor.
@@ -375,9 +383,8 @@ class AtomProperties:
             # Identify negative charges (skip atoms already identified)
             self._find_negative_charges(atoms, resname)
 
-        # Third pass: detect imidazolium for non-standard residues using pre-computed rings
-        # This is done outside the residue loop to avoid O(N*M) complexity
-        self._assign_imidazolium_from_rings()
+        # Third pass: apply imidazole charges decided by the ring classifier
+        self._apply_imidazole_charges()
 
     def _find_charges_by_formal_charge(self):
         """Identify charged atoms using OpenBabel formal charges.
@@ -432,8 +439,8 @@ class AtomProperties:
                 return 'ammonium'
 
             # Check for imidazolium ring membership (non-standard residues)
-            for _, n_indices in getattr(self, 'imidazolium_rings', []):
-                if atom.idx in n_indices:
+            for state in getattr(self, 'imidazole_rings', []):
+                if atom.idx in state['n']:
                     return 'imidazolium'
 
             # Default for positive N
@@ -510,7 +517,7 @@ class AtomProperties:
         3. Ammonium: N with 4 non-H neighbors OR standard Lys NZ
         4. Tertamine: sp3 N with 3+ neighbors (can be protonated)
         5. Sulfonium: S with 3 non-H neighbors
-        6. Imidazolium: Aromatic 5-membered ring with 2 N atoms (His)
+        6. Imidazolium: decided by the ring classifier (_classify_imidazole)
         """
         # Group atoms by element for efficient processing
         carbon_atoms = [a for a in atoms if a.atomic_num == 6]
@@ -605,13 +612,9 @@ class AtomProperties:
                 continue
             self.pos_charged[atom.idx] = 'sulfonium'
         
-        # 4. Detect Imidazolium (ring-based)
-        # For standard His, only mark ND1 and NE2 (ring nitrogens) as imidazolium
-        if resname == 'HIS':
-            for atom in nitrogen_atoms:
-                if atom.idx not in self.pos_charged and atom.atom_name in ['ND1', 'NE2']:
-                    self.pos_charged[atom.idx] = 'imidazolium'
-        # Note: Non-standard residue imidazolium detection is handled by _assign_imidazolium_from_rings()
+        # 4. Imidazolium is decided by the ring classifier
+        # (see _classify_imidazole / _apply_imidazole_charges) and therefore
+        # intentionally has no residue-name branch here.
 
         # N-terminus detection would require additional context
 
@@ -713,22 +716,6 @@ class AtomProperties:
                 if n_hydrogen > 0:
                     continue  # neutral thiol R-SH
             self.neg_charged[s_atom.idx] = 'thiolate'
-
-    def _assign_imidazolium_from_rings(self):
-        """Assign imidazolium charge type to N atoms in pre-computed imidazolium rings.
-
-        This method processes all pre-computed imidazolium rings and marks the
-        corresponding N atoms as positively charged. It is called once after
-        processing all residues to avoid O(N*M) complexity.
-        """
-        imidazolium_rings = getattr(self, 'imidazolium_rings', [])
-        if not imidazolium_rings:
-            return
-
-        for _ring_indices, n_indices in imidazolium_rings:
-            for n_idx in n_indices:
-                if n_idx not in self.pos_charged:
-                    self.pos_charged[n_idx] = 'imidazolium'
 
     def _identify_hydrophobic(self):
         """Identify hydrophobic atoms.
@@ -842,6 +829,159 @@ class AtomProperties:
                     total += 1
         return total
     
+    def _explicit_h_neighbors(self, atom_idx: int) -> List[int]:
+        """Indices of explicit hydrogens bonded to this atom."""
+        return [i for i in self.atom_neighbors.get(atom_idx, ())
+                if self.atom_container[i].is_hydrogen]
+
+    @staticmethod
+    def _metal_cutoff(resname: str) -> float:
+        """Coordination cutoff for a metal residue name."""
+        return config.METAL_DIST_THRESHOLDS.get(resname.upper(), config.METAL_DIST_MAX)
+
+    def _is_metal_coordinated(self, atom_idx: int) -> bool:
+        """True when this atom lies within coordination distance of a metal.
+
+        Geometry only: OpenBabel may leave the metal unbonded, so distance is
+        used instead of the bond graph.
+        """
+        if not self.metals:
+            return False
+        coords = self.atom_container[atom_idx].coords
+        for metal_idx in self.metals:
+            metal = self.atom_container[metal_idx]
+            if np.linalg.norm(coords - metal.coords) <= self._metal_cutoff(metal.resname):
+                return True
+        return False
+
+    def _classify_imidazole(self, ring_indices: List[int], n_indices: List[int]) -> Dict:
+        """Classify a 5-membered ring with two nitrogens.
+
+        Priority: explicit ring hydrogens > formal charge > residue-name hint >
+        config default. Explicit hydrogens are decisive; formal charges are only
+        consulted when the ring carries no hydrogen at all.
+
+        Returns a dict with ``kind``, ``charge``, ``donors`` (idx -> H indices)
+        and ``acceptors`` (indices). A ring nitrogen with no hydrogen and a
+        metal within coordination distance is neither donor nor acceptor.
+        """
+        resname = self.atom_container[n_indices[0]].resname.upper()
+        h_by_n = {i: self._explicit_h_neighbors(i) for i in n_indices}
+        total_h = sum(len(h) for h in h_by_n.values())
+        # Do the ring atoms carry explicit hydrogens at all? If yes, the
+        # hydrogenation state is informative and the topology decides. If no,
+        # the structure simply lacks ring hydrogens and we fall back to formal
+        # charge, residue-name hint, or the global default.
+        ring_has_h = any(self._explicit_h_neighbors(i) for i in ring_indices)
+        formal_pos = any(self.atom_container[i].obatom.GetFormalCharge() > 0
+                         for i in n_indices)
+        hint = config.PROTONATION_HINTS.get(resname)
+
+        if total_h >= 2:
+            kind, charge = 'HIP', 1
+        elif total_h == 1:
+            protonated = next(i for i in n_indices if h_by_n[i])
+            name = self.atom_container[protonated].atom_name
+            if name == 'ND1':
+                kind = 'HID'
+            elif name == 'NE2':
+                kind = 'HIE'
+            else:
+                kind = 'neutral'
+            charge = 0
+        elif ring_has_h:
+            # Ring hydrogens are modelled but neither nitrogen carries one:
+            # the ring is deprotonated or N-substituted, so it is neutral.
+            kind, charge = 'neutral', 0
+        elif formal_pos:
+            kind, charge = 'HIP', 1
+        elif hint:
+            kind, charge = hint, 1 if hint == 'HIP' else 0
+        elif config.IMIDAZOLE_NO_H_DEFAULT == 'protonated':
+            kind, charge = 'protonated_default', 1
+        else:
+            kind, charge = 'neutral_default', 0
+
+        donors = {i: sorted(h) for i, h in h_by_n.items() if h}
+
+        # Ring nitrogen that carries the proton even when its hydrogen is not
+        # modelled (residue-name hint only); it cannot be an acceptor.
+        hint_protonated = None
+        if hint == 'HID':
+            hint_protonated = next((i for i in n_indices
+                                    if self.atom_container[i].atom_name == 'ND1'), None)
+        elif hint == 'HIE':
+            hint_protonated = next((i for i in n_indices
+                                    if self.atom_container[i].atom_name == 'NE2'), None)
+
+        acceptors = []
+        if charge == 0:
+            for i in n_indices:
+                if h_by_n[i]:
+                    continue
+                if i == hint_protonated:
+                    continue
+                # N-alkylated (or otherwise substituted) ring nitrogen: the
+                # lone pair is part of the ring pi system, not available.
+                has_heavy_substituent = any(
+                    self.atom_container[nb].atomic_num != 1 and nb not in ring_indices
+                    for nb in self.atom_neighbors.get(i, ())
+                )
+                if has_heavy_substituent:
+                    continue
+                if self._is_metal_coordinated(i):
+                    continue
+                acceptors.append(i)
+
+        return {
+            'ring': list(ring_indices),
+            'n': list(n_indices),
+            'kind': kind,
+            'charge': charge,
+            'donors': donors,
+            'acceptors': acceptors,
+        }
+
+    def _apply_imidazole_charges(self):
+        """Apply the charge of every imidazole state to ``pos_charged``.
+
+        Explicit ring hydrogens are decisive: a neutral classification also
+        removes any charge that the formal-charge pass may have put on a ring
+        nitrogen.
+        """
+        for state in self.imidazole_rings:
+            if state['charge'] > 0:
+                for n_idx in state['n']:
+                    self.pos_charged[n_idx] = 'imidazolium'
+            else:
+                for n_idx in state['n']:
+                    self.pos_charged.pop(n_idx, None)
+
+    def _apply_imidazole_hbonds(self):
+        """Write the imidazole donor/acceptor roles explicitly.
+
+        OpenBabel's perception is normally correct for a kekulized ring, but it
+        fails when a ring nitrogen also coordinates a metal, so the roles are
+        derived from the classifier instead of being left to OpenBabel.
+        """
+        for state in self.imidazole_rings:
+            for n_idx in state['n']:
+                h_indices = state['donors'].get(n_idx)
+                if h_indices:
+                    self.hbond_donors[n_idx] = h_indices
+                else:
+                    self.hbond_donors.pop(n_idx, None)
+
+                if n_idx in state['acceptors']:
+                    self.hbond_acceptors.add(n_idx)
+                    self.hbond_acceptor_capacity[n_idx] = 1
+                    self._precompute_acceptor_y_atom(self.atom_container[n_idx])
+                else:
+                    self.hbond_acceptors.discard(n_idx)
+                    self.hbond_acceptor_capacity.pop(n_idx, None)
+                    self.hbond_acceptor_y_atoms.pop(n_idx, None)
+                    self.hbond_acceptor_hybridization.pop(n_idx, None)
+
     def _identify_rings(self):
         """Identify aromatic rings and imidazolium rings."""
         # Get all atoms as OBAtom list
@@ -862,8 +1002,10 @@ class AtomProperties:
         # pi-cation detection. Non-aromatic, non-planar rings (e.g., saturated rings in ligands)
         # are excluded from self.rings but are needed for intra-ring hydrophobic filtering.
         self.all_sssr_rings = []
-        # Store imidazolium ring info for charge detection: list of (ring_indices, n_indices)
-        self.imidazolium_rings: List[Tuple[List[int], List[int]]] = []
+        # Imidazole states for charge and H-bond assignment, plus a fast
+        # atom -> ring lookup used to group imidazolium charge centers.
+        self.imidazole_rings: List[Dict] = []
+        self.atom_to_imidazole_ring: Dict[int, Tuple[int, ...]] = {}
 
         for ring in all_rings_data:
             # Use ring._path to get the actual atom indices in the ring
@@ -887,42 +1029,35 @@ class AtomProperties:
             coords = np.array([self.atom_container[idx].coords for idx in ring_indices])
             is_planar, normal = self._check_ring_planarity(coords)
 
-            # Detect imidazolium ring characteristics (5-membered, 2 N, isolated)
+            # Detect imidazole-family rings (5-membered, exactly two N atoms).
+            # Fused rings (e.g. purine) are excluded: their 5-ring shares two
+            # atoms with a small neighbouring ring. Metal-mediated macrocycles
+            # are ignored, otherwise a Zn-bridged ring would look "fused".
             is_imidazolium = False
             imidazolium_n_indices = []
             if len(ring_indices) == 5:
-                # Count N atoms in ring
-                n_atoms_in_ring = [obmol.GetAtom(idx) for idx in ring_indices
-                                   if obmol.GetAtom(idx).GetAtomicNum() == 7]
-
-                if len(n_atoms_in_ring) == 2:
-                    # Check if ring is isolated (not fused) - shares < 2 atoms with any other ring
+                n_indices = [idx for idx in ring_indices
+                             if self.atom_container[idx].atomic_num == 7]
+                if len(n_indices) == 2:
                     is_fused = False
                     for other_ring in all_rings_data:
                         if other_ring is ring:
                             continue
                         other_indices = set(other_ring._path)
-                        shared_atoms = set(ring_indices).intersection(other_indices)
-                        if len(shared_atoms) >= 2:
+                        if len(other_indices) > 8:
+                            continue  # metal-mediated macrocycle, not a fused ring
+                        if len(set(ring_indices) & other_indices) >= 2:
                             is_fused = True
                             break
 
                     if not is_fused:
-                        # Check if at least one N can be protonated
-                        has_protonatable_n = False
-                        for n_atom in n_atoms_in_ring:
-                            neighbors = list(pybel.ob.OBAtomAtomIter(n_atom))
-                            non_h_neighbors = [n for n in neighbors if n.GetAtomicNum() != 1]
-                            ring_neighbors = [n for n in non_h_neighbors
-                                              if n.GetIdx() in ring_indices]
-                            if len(ring_neighbors) >= 2:
-                                has_protonatable_n = True
-                                break
-
-                        if has_protonatable_n:
-                            is_imidazolium = True
-                            imidazolium_n_indices = [n.GetIdx() for n in n_atoms_in_ring]
-                            self.imidazolium_rings.append((ring_indices, imidazolium_n_indices))
+                        state = self._classify_imidazole(ring_indices, n_indices)
+                        state['ring_id'] = tuple(sorted(ring_indices))
+                        self.imidazole_rings.append(state)
+                        for n_idx in n_indices:
+                            self.atom_to_imidazole_ring[n_idx] = state['ring_id']
+                        is_imidazolium = state['charge'] > 0
+                        imidazolium_n_indices = n_indices
 
             if is_aromatic or is_planar or is_imidazolium:
                 # Calculate ring center

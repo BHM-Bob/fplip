@@ -69,8 +69,10 @@ class AtomInfo:
         if self.residue.GetResidueProperty(9):  # 9 is water
             return "water"
         
-        # Check for standard amino acids
-        if self.residue.GetResidueProperty(0):  # 0 is amino acid
+        # Check for standard amino acids. OpenBabel does not know the
+        # protonation-state residue names (HID/HIE/HIP, ...), so treat them
+        # as protein residues explicitly.
+        if self.residue.GetResidueProperty(0) or res_name in config.PROTEIN_RESIDUE_ALIASES:  # 0 is amino acid
             return "protein"
         
         # Check for DNA/RNA

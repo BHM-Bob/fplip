@@ -11,12 +11,11 @@ from collections import defaultdict, namedtuple
 from typing import Dict, List, Optional, Set, Tuple
 
 import numpy as np
-from openbabel import pybel
 from scipy.spatial import cKDTree
 from scipy.spatial.distance import cdist
 from tqdm import tqdm
 
-from fplip.all_atom.atom_container import AtomContainer, AtomInfo
+from fplip.all_atom.atom_container import AtomContainer
 from fplip.all_atom.atom_properties import AtomProperties
 from fplip.all_atom.residue import Residue
 from fplip.basic import config
@@ -205,7 +204,10 @@ class UnifiedInteractionDetector:
         """
         for residue in self.residues:
             if residue.pos_charged or residue.neg_charged:
-                residue._precompute_charge_groups()
+                residue._precompute_charge_groups(
+                    charge_types=self.atom_props.pos_charged,
+                    ring_map=self.atom_props.atom_to_imidazole_ring,
+                )
     
     def _precompute_cached_data(self):
         """Pre-compute and cache data for performance optimization.
@@ -266,14 +268,27 @@ class UnifiedInteractionDetector:
                 self._all_hbd_don_coords = np.array([]).reshape(0, 3)
                 self._all_hbd_h_coords = np.array([]).reshape(0, 3)
         
-        # Pre-compute salt bridge data
-        self.all_pos_atoms = self.atom_props.get_pos_charged()
-        self.all_neg_atoms = self.atom_props.get_neg_charged()
-        
-        # Pre-compute grouped charged atoms and their centers for salt bridge detection
-        # This avoids recomputing these for every residue in _detect_saltbridges
-        self._all_pos_grouped = self._group_charged_atoms_by_residue(self.all_pos_atoms, 'positive')
-        self._all_neg_grouped = self._group_charged_atoms_by_residue(self.all_neg_atoms, 'negative')
+        # Salt-bridge charge groups come from Residue.pos_charged_groups /
+        # neg_charged_groups: one entry per functional group (each carboxylate,
+        # each phosphate, each imidazole ring), so ligands with several charged
+        # groups keep separate charge centers. The negative side is consumed by
+        # the CPU detector; both sides are consumed by the CUDA detector, which
+        # runs one global vectorised pass.
+        self._pos_grouped_keys, self._pos_grouped_atoms, pos_centers = [], [], []
+        self._neg_grouped_keys, self._neg_grouped_atoms, neg_centers = [], [], []
+        for res in self.residues:
+            for key, (atoms, center) in res.pos_charged_groups.items():
+                self._pos_grouped_keys.append(key)
+                self._pos_grouped_atoms.append(atoms)
+                pos_centers.append(center)
+            for key, (atoms, center) in res.neg_charged_groups.items():
+                self._neg_grouped_keys.append(key)
+                self._neg_grouped_atoms.append(atoms)
+                neg_centers.append(center)
+        self._pos_grouped_centers = (np.array(pos_centers, dtype=np.float64)
+                                     if pos_centers else np.array([]).reshape(0, 3))
+        self._neg_grouped_centers = (np.array(neg_centers, dtype=np.float64)
+                                     if neg_centers else np.array([]).reshape(0, 3))
         
         # # Pre-compute metal and metal-binding atom masks
         self.all_metals_atoms = self.atom_props.get_metals()
@@ -348,28 +363,6 @@ class UnifiedInteractionDetector:
             self._pos_coords = np.array([p.coords for p in all_pos], dtype=np.float64)
         else:
             self._pos_coords = np.array([]).reshape(0, 3)
-        
-        # Pre-compute salt bridge data as arrays for vectorized operations
-        # This avoids rebuilding arrays in _detect_saltbridges for each residue
-        # For negative charge groups: keys, centers, and atoms list
-        if self._all_neg_grouped:
-            self._neg_grouped_keys = list(self._all_neg_grouped.keys())
-            self._neg_grouped_centers = np.array([center for _, center in self._all_neg_grouped.values()], dtype=np.float64)
-            self._neg_grouped_atoms = [atoms for atoms, _ in self._all_neg_grouped.values()]
-        else:
-            self._neg_grouped_keys = []
-            self._neg_grouped_centers = np.array([]).reshape(0, 3)
-            self._neg_grouped_atoms = []
-        
-        # For positive charge groups: keys, centers, and atoms list
-        if self._all_pos_grouped:
-            self._pos_grouped_keys = list(self._all_pos_grouped.keys())
-            self._pos_grouped_centers = np.array([center for _, center in self._all_pos_grouped.values()], dtype=np.float64)
-            self._pos_grouped_atoms = [atoms for atoms, _ in self._all_pos_grouped.values()]
-        else:
-            self._pos_grouped_keys = []
-            self._pos_grouped_centers = np.array([]).reshape(0, 3)
-            self._pos_grouped_atoms = []
     
     def _create_atom_mask(self, atom_idxs: List[int]) -> np.ndarray:
         """Create a boolean mask for specified atom indices using array-based indexing.
@@ -389,55 +382,6 @@ class UnifiedInteractionDetector:
         if valid_idxs:
             mask[valid_idxs] = True
         return mask
-    
-    def _group_charged_atoms_by_residue(self, atoms: List[AtomInfo], charge_type: str) -> Dict:
-        """Group charged atoms by residue with special handling for phosphate groups.
-        
-        Also pre-computes charge centers for each group to avoid repeated calculations.
-        
-        Args:
-            atoms: List of charged atoms
-            charge_type: 'positive' or 'negative'
-            
-        Returns:
-            Dictionary mapping residue key to (atoms_list, charge_center)
-        """
-        # First pass: group atoms by residue key
-        groups = defaultdict(list)
-        for atom in atoms:
-            key = (atom.resname, atom.chain, atom.resnum)
-            
-            # Special handling for phosphate groups: group by P atom
-            if charge_type == 'negative' and atom.atomic_num == 15:
-                # This is a phosphorus atom - create a sub-group for this phosphate
-                key = (atom.resname, atom.chain, atom.resnum, atom.idx)
-            elif charge_type == 'negative':
-                # For oxygen atoms in phosphate groups, find their parent P atom
-                for neighbor in pybel.ob.OBAtomAtomIter(atom.obatom):
-                    if neighbor.GetAtomicNum() == 15:  # Phosphorus
-                        key = (atom.resname, atom.chain, atom.resnum, neighbor.GetIdx())
-                        break
-            
-            groups[key].append(atom)
-        
-        # Second pass: pre-compute charge centers for each group
-        result = {}
-        for key, atom_list in groups.items():
-            # Calculate charge center
-            if charge_type == 'negative':
-                # For phosphate groups, use P atom's coordinates as center
-                p_atoms = [a for a in atom_list if a.atomic_num == 15]
-                if p_atoms:
-                    center = p_atoms[0].coords
-                else:
-                    center = np.mean([a.coords for a in atom_list], axis=0)
-            else:
-                # Default: use mean of all atoms
-                center = np.mean([a.coords for a in atom_list], axis=0)
-            
-            result[key] = (atom_list, center)
-        
-        return result
     
     def _detect_for_residue(self, residue: Residue):
         """Detect all interactions for a single residue"""
@@ -854,9 +798,9 @@ class UnifiedInteractionDetector:
     def _detect_saltbridges(self, residue: Residue):
         """Detect salt bridges between charged residues using vectorized distance calculation.
 
-        Uses pre-computed grouped charged atoms and charge centers from:
-        1. Residue.pos_charged_groups / Residue.neg_charged_groups (per-residue, set in finalize)
-        2. self._all_pos_grouped / self._all_neg_grouped (global, set in _precompute_cached_data)
+        Uses pre-computed grouped charged atoms and charge centers:
+        1. residue.pos_charged_groups (this residue's functional groups)
+        2. self._neg_grouped_* (all residues' negative functional groups)
         
         Vectorized distance calculation: computes all distances at once using NumPy.
         
