@@ -146,6 +146,52 @@ METAL_DIST_THRESHOLDS = {
     'K': METAL_DIST_MAX_K,
 }
 
+# Element-keyed cutoffs used by the migrated pipeline.  Keying by atomic number
+# makes aliases such as ZN1, CAL or CA2 behave like their element.
+METAL_DIST_THRESHOLDS_BY_Z = {
+    12: METAL_DIST_MAX_MG,  # Mg
+    19: METAL_DIST_MAX_K,   # K
+    26: METAL_DIST_MAX_FE,  # Fe (all oxidation states)
+    30: METAL_DIST_MAX_ZN,  # Zn
+}
+
+# Element-based metal-ion identification.  A residue is a metal ion when it
+# contains exactly one atom and that atom is a metal element.  This makes
+# residue-name aliases such as CA, CAL, CA2, ZN1 equivalent, while a protein
+# C-alpha (element C) or a multi-atom metal complex stays non-ionic.
+METAL_ELEMENT_NUMS = {
+    3, 4, 11, 12, 13, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
+    37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52,
+    55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71,
+    72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 87, 88, 89, 90, 91, 92,
+}
+
+# Ionic metals: coordination is flexible/irregular, so ideal-polyhedron RMS
+# matching is not chemically meaningful.  They are graded by coordination
+# number, distance (already applied) and bond valence sum (BVS).
+IONIC_METAL_ELEMENTS = {11, 12, 19, 20}  # Na, Mg, K, Ca
+METAL_CN_RANGES = {
+    11: (5, 7),   # Na
+    12: (5, 6),   # Mg
+    19: (6, 8),   # K
+    20: (6, 8),   # Ca
+}
+METAL_OXIDATION_STATES = {
+    11: 1, 12: 2, 19: 1, 20: 2,
+}
+# Bond-valence parameters: BVS = sum(exp((R0 - d) / B)).
+METAL_BVS_B = 0.37
+# Tolerant because ionic coordination numbers and BVS vary appreciably.
+METAL_BVS_TOL = 1.0
+# (metal atomic number, donor atomic number) -> R0.  Only O donors are listed;
+# if any ligand lacks a parameter the BVS check is skipped for that metal.
+METAL_BVS_R0 = {
+    (11, 8): 1.803,  # Na-O
+    (12, 8): 1.693,  # Mg-O
+    (19, 8): 2.067,  # K-O
+    (20, 8): 1.967,  # Ca-O
+}
+
 # Protonation handling for imidazole rings (His and ligand imidazoles).
 # Residue-name hints are used only when no explicit ring hydrogen is present.
 PROTONATION_HINTS = {
