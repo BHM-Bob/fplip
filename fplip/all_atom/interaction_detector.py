@@ -7,20 +7,22 @@ Provides unified interaction detection using a residue-based approach:
 - Detect interactions with smart self-filtering
 """
 
+import math
 from collections import defaultdict, namedtuple
-from typing import Dict, List, Optional, Set, Tuple
+from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
 import numpy as np
 from scipy.spatial import cKDTree
 from scipy.spatial.distance import cdist
 from tqdm import tqdm
 
-from fplip.all_atom.atom_container import AtomContainer
-from fplip.all_atom.atom_properties import AtomProperties
 from fplip.all_atom.residue import Residue
 from fplip.basic import config
 from fplip.basic.logger import logger
 from fplip.basic.supplemental import euclidean3d, projection, vecangle, vector
+
+if TYPE_CHECKING:
+    from fplip.all_atom.molecule_complex import MoleculeComplex
 
 # Unified interaction record
 Interaction = namedtuple('Interaction', [
@@ -53,15 +55,26 @@ class UnifiedInteractionDetector:
     4. Detect all interaction types
     """
     
-    def __init__(self, atom_container: AtomContainer, atom_props: AtomProperties, residues: List[Residue]):
-        self.atom_container = atom_container
-        self.atom_props = atom_props
-        self.residues = residues
-        
+    def __init__(self, molecule: 'MoleculeComplex'):
+        """Create a detector from a fully built MoleculeComplex.
+
+        All chemistry is consumed from ``molecule.interaction_sites`` and
+        ``molecule.topology``; no separate atom-property pass is performed.
+        """
+        if molecule.topology is None or molecule.interaction_sites is None:
+            molecule.build_chemistry()
+
+        self.molecule = molecule
+        self.atom_container = molecule.atom_container
+        self.residues = molecule.residues
+        self.topology = molecule.topology
+        self.sites = molecule.interaction_sites
+        self.chemical_groups = molecule.chemical_groups
+
         # Pre-compute all atom coordinates for fast distance calculation
-        self.all_coords = atom_container.coords_array
-        self.idx_to_pos = atom_container.idx_to_array_pos
-        self.idx_to_pos_array = atom_container.idx_to_array_pos_array
+        self.all_coords = self.atom_container.coords_array
+        self.idx_to_pos = self.atom_container.idx_to_array_pos
+        self.idx_to_pos_array = self.atom_container.idx_to_array_pos_array
         
         # Results storage
         self.interactions: Dict[str, List[Interaction]] = {
@@ -78,6 +91,47 @@ class UnifiedInteractionDetector:
             'water_bridge': [],
             'water_bridge_possible': [],  # PLIP-style water bridges (distance-based)
         }
+
+    def topological_distance(self, idx_a: int, idx_b: int, max_dist: int = 4):
+        return self.topology.topological_distance(idx_a, idx_b, max_dist=max_dist)
+
+    def _filter_remain(self, atoms: List) -> List:
+        remain = self.atom_container.remain_atom_idxs_set
+        if remain is None:
+            return atoms
+        return [a for a in atoms if a.idx in remain]
+
+    def get_hydrophobic(self) -> List:
+        return self._filter_remain(
+            [self.atom_container[i] for i in sorted(self.sites.hydrophobic_atoms)])
+
+    def get_hba(self) -> List:
+        return self._filter_remain(
+            [self.atom_container[i] for i in sorted(self.sites.acceptor_atoms)])
+
+    def get_hbd(self) -> List[Tuple]:
+        remain = self.atom_container.remain_atom_idxs_set
+        donors_by_atom = self.sites.donors_by_atom
+        result = []
+        for idx in sorted(donors_by_atom):
+            if remain is not None and idx not in remain:
+                continue
+            h_atoms = [self.atom_container[h] for h in donors_by_atom[idx]
+                       if remain is None or h in remain]
+            result.append((self.atom_container[idx], h_atoms))
+        return result
+
+    def get_pos_charged(self) -> List:
+        return self._filter_remain(
+            [self.atom_container[i] for i in sorted(self.sites.positive_atoms)])
+
+    def get_metals(self) -> List:
+        return self._filter_remain(
+            [self.atom_container[i] for i in sorted(self.sites.metal_atoms)])
+
+    def get_metal_binding(self) -> List:
+        return self._filter_remain(
+            [self.atom_container[i] for i in sorted(self.sites.metal_binding_atoms)])
     
     def detect_all(self, verbose: bool = False) -> Dict[str, List[Interaction]]:
         """Main entry point for detection"""
@@ -126,88 +180,16 @@ class UnifiedInteractionDetector:
         return self.interactions
     
     def _aggregate_properties_to_residues(self):
-        """Aggregate atom properties to residue level"""
-        for residue in self.residues:
-            for atom in residue.atoms:
-                atom_idx = atom.idx
+        """Re-bucket the site views by residue.
 
-                # H-bond acceptors
-                if atom_idx in self.atom_props.hbond_acceptors:
-                    residue.hbond_acceptors.append(atom)
-
-                # H-bond donors
-                if atom_idx in self.atom_props.hbond_donors:
-                    h_atoms = [self.atom_container[h_idx] for h_idx in self.atom_props.hbond_donors[atom_idx]]
-                    residue.hbond_donors.append((atom, h_atoms))
-
-                # Charges
-                if atom_idx in self.atom_props.pos_charged:
-                    residue.pos_charged.append(atom)
-                if atom_idx in self.atom_props.neg_charged:
-                    residue.neg_charged.append(atom)
-
-                # Hydrophobic
-                if atom_idx in self.atom_props.hydrophobic_atoms:
-                    residue.hydrophobic_atoms.append(atom)
-
-                # Metals
-                if atom_idx in self.atom_props.metals:
-                    residue.metal_atoms.append(atom)
-                    residue.is_ion = True
-
-                # Metal binding
-                if atom_idx in self.atom_props.metal_binding:
-                    residue.metal_binding_atoms.append(atom)
-
-                # Halogen
-                if atom_idx in self.atom_props.halogen_donors:
-                    halogen_type = self.atom_props.halogen_donors[atom_idx]
-                    residue.halogen_donors.append((atom, halogen_type))
-                if atom_idx in self.atom_props.halogen_acceptors:
-                    residue.halogen_acceptors.append(atom)
-
-        # Aggregate rings using efficient reverse mapping via atom's back-reference
-        # This is O(N_rings) instead of O(N_atoms × N_rings)
-        self._aggregate_rings_to_residues()
-
-    def _aggregate_rings_to_residues(self):
-        """Aggregate rings to residues using atom's back-reference.
-
-        Instead of checking each atom against all rings (O(N_atoms × N_rings)),
-        we iterate over rings and assign them to residues containing their atoms.
-        A ring may belong to multiple residues if it spans across them.
+        The work lives on ``SiteContainer``; this wrapper keeps the detector
+        entry point stable for the trajectory analyser.
         """
-        # Track which rings have been added to each residue (by first atom index)
-        residue_ring_ids = {residue: set() for residue in self.residues}
-
-        for ring in self.atom_props.rings:
-            ring_id = ring['indices'][0]  # Use first atom as ring identifier
-
-            # Find all residues that contain atoms from this ring
-            ring_residues = set()
-            for atom_idx in ring['indices']:
-                atom = self.atom_container[atom_idx]
-                if atom.residue_obj:
-                    ring_residues.add(atom.residue_obj)
-
-            # Add ring to each residue that contains at least one of its atoms
-            for residue in ring_residues:
-                if ring_id not in residue_ring_ids[residue]:
-                    residue.rings.append(ring)
-                    residue_ring_ids[residue].add(ring_id)
+        self.sites.aggregate_to_residues(self.residues, self.atom_container)
 
     def _precompute_residue_charge_groups(self):
-        """Pre-compute charge groups for all residues.
-        
-        This must be called after _aggregate_properties_to_residues() 
-        so that residue.pos_charged and residue.neg_charged are populated.
-        """
-        for residue in self.residues:
-            if residue.pos_charged or residue.neg_charged:
-                residue._precompute_charge_groups(
-                    charge_types=self.atom_props.pos_charged,
-                    ring_map=self.atom_props.atom_to_imidazole_ring,
-                )
+        """Attach charge sites to residues as functional-group entries."""
+        self.sites.attach_charge_groups(self.atom_container)
     
     def _precompute_cached_data(self):
         """Pre-compute and cache data for performance optimization.
@@ -216,13 +198,13 @@ class UnifiedInteractionDetector:
         expensive-to-compute data structures.
         """        
         # Cache hydrophobic atoms for _detect_hydrophobic
-        all_hydrophobic = self.atom_props.get_hydrophobic()
+        all_hydrophobic = self.get_hydrophobic()
         self._hydrophobic_atoms_list = all_hydrophobic
         self._hydrophobic_coords = self.atom_container.get_atom_coords_array_from_atoms(all_hydrophobic)
         
         # Cache H-bond donors and acceptors for _detect_hbonds
-        self._all_hba = self.atom_props.get_hba()
-        self._all_hbd = self.atom_props.get_hbd()
+        self._all_hba = self.get_hba()
+        self._all_hbd = self.get_hbd()
         # Pre-compute whether we have explicit hydrogens
         self._has_explicit_h = any(len(h_atoms) > 0 for _, h_atoms in self._all_hbd)
 
@@ -243,14 +225,14 @@ class UnifiedInteractionDetector:
             y_coords_list = []
             hyb_list = []
             for hba in self._all_hba:
-                y_idx = self.atom_props.hbond_acceptor_y_atoms.get(hba.idx)
+                y_idx = self.sites.acceptor_y_atom.get(hba.idx)
                 if y_idx is not None:
                     y_atom = self.atom_container[y_idx]
                     y_coords_list.append(y_atom.coords)
                 else:
                     # Fallback: use acceptor's own position (angle check will be skipped)
                     y_coords_list.append(hba.coords)
-                hyb_list.append(self.atom_props.hbond_acceptor_hybridization.get(hba.idx, 3))
+                hyb_list.append(self.sites.acceptor_hybridization.get(hba.idx, 3))
             self._hba_y_coords = np.array(y_coords_list, dtype=np.float64)
             self._hba_hybridization = np.array(hyb_list, dtype=np.int32)
 
@@ -291,15 +273,15 @@ class UnifiedInteractionDetector:
                                      if neg_centers else np.array([]).reshape(0, 3))
         
         # # Pre-compute metal and metal-binding atom masks
-        self.all_metals_atoms = self.atom_props.get_metals()
-        self.all_metal_binding_atoms = self.atom_props.get_metal_binding()
+        self.all_metals_atoms = self.get_metals()
+        self.all_metal_binding_atoms = self.get_metal_binding()
         
         # Pre-compute halogen bond donors and acceptors
         # This avoids recomputing these for every residue in _detect_halogen
         self._all_halogen_donors = [(self.atom_container[idx], htype) 
-                                     for idx, htype in self.atom_props.halogen_donors.items()]
+                                     for idx, htype in self.sites.halogen_donor_by_atom.items()]
         self._all_halogen_acceptors = [self.atom_container[idx] 
-                                        for idx in self.atom_props.halogen_acceptors]
+                                        for idx in self.sites.halogen_acceptor_atoms]
         
         # Pre-compute halogen donor and acceptor coordinates for vectorized operations
         if self._all_halogen_acceptors:
@@ -323,7 +305,7 @@ class UnifiedInteractionDetector:
             self._binding_coords = np.array([]).reshape(0, 3)
         
         # Pre-compute ring data for pistacking and pication detection
-        all_rings = self.atom_props.rings
+        all_rings = self.sites.ring_views
         if all_rings:
             self._all_ring_centers = np.array([r['center'] for r in all_rings], dtype=np.float64)
             self._all_ring_normals = np.array([r['normal'] for r in all_rings], dtype=np.float64)
@@ -338,9 +320,9 @@ class UnifiedInteractionDetector:
 
         # Pre-compute 3~6 ring membership for hydrophobic interaction filtering
         # Use all_sssr_rings to include non-aromatic, non-planar rings (e.g., saturated rings in ligands)
-        # self.atom_props.rings only stores aromatic/planar/imidazolium rings, which is insufficient
+        # self.sites.ring_views only stores aromatic/planar/imidazolium rings, which is insufficient
         # for filtering intra-ring hydrophobic interactions in non-aromatic rings.
-        all_sssr_rings = self.atom_props.all_sssr_rings
+        all_sssr_rings = self.sites.sssr_ring_views
         self._small_rings = [r for r in all_sssr_rings if 3 <= len(r['indices']) <= 6]
         self._small_ring_atom_sets = {}
         for ring_idx, ring in enumerate(self._small_rings):
@@ -358,7 +340,7 @@ class UnifiedInteractionDetector:
         #         self._aromatic_ring_atom_sets[atom_idx].add(ring_idx)
 
         # Pre-compute positive charge coordinates for pication detection
-        all_pos = self.atom_props.get_pos_charged()
+        all_pos = self.get_pos_charged()
         if all_pos:
             self._pos_coords = np.array([p.coords for p in all_pos], dtype=np.float64)
         else:
@@ -463,14 +445,14 @@ class UnifiedInteractionDetector:
             # A connected to ring R means: A is not in R, but A has a neighbor atom that is in R
             # This filters out 1-3 and 1-4 invalid interaction
             if rings_b:
-                neighbors_a = self.atom_props.atom_neighbors.get(atom_a.idx, set())
+                neighbors_a = self.topology.neighbors.get(atom_a.idx, set())
                 ring_atoms_b = set()
                 for ring_idx in rings_b:
                     ring_atoms_b.update(self._small_rings[ring_idx]['indices'])
                 if neighbors_a & ring_atoms_b:
                     continue
             if rings_a:
-                neighbors_b = self.atom_props.atom_neighbors.get(atom_b.idx, set())
+                neighbors_b = self.topology.neighbors.get(atom_b.idx, set())
                 ring_atoms_a = set()
                 for ring_idx in rings_a:
                     ring_atoms_a.update(self._small_rings[ring_idx]['indices'])
@@ -498,40 +480,16 @@ class UnifiedInteractionDetector:
             self.interactions['hydrophobic'].append(interaction)
     
     def _detect_hbonds(self, residue: Residue):
-        """Detect hydrogen bonds"""
-        if not (residue.hbond_acceptors or residue.hbond_donors):
-            return
+        """Detect H-bonds from the residue's donor D-H arms.
 
-        # Use cached H-bond donors and acceptors (pre-computed in _precompute_cached_data)
-        all_hba = self._all_hba
-        all_hbd = self._all_hbd
-
-        if self._has_explicit_h:
-            # Use explicit hydrogen geometry
-            self._detect_hbonds_with_h(residue, all_hba, all_hbd)
-        else:
-            # H-bond detection requires explicit hydrogens.
-            # Use debug level to avoid spamming logs - this is expected for unprotonated PDBs.
-            logger.debug("No explicit hydrogens found in residue %s %s %s. "
-                        "H-bond detection skipped for this residue. "
-                        "Provide a protonated PDB or use NOHYDRO=False for automatic protonation.",
-                        residue.resname, residue.chain, residue.resnum)
-            return
-
-    def _detect_hbonds_with_h(self, residue: Residue, all_hba: List, all_hbd: List):
-        """Detect H-bonds using explicit hydrogen coordinates.
-        
-        Optimized: Uses vectorized numpy operations for distance and angle calculations
-        instead of individual euclidean3d and vecangle calls.
+        Only the explicit-hydrogen path exists: a donor without a hydrogen is
+        registered with an empty H list, so an unprotonated structure simply
+        yields no D-H pair here.  The acceptor side is covered by case 1 of the
+        partner residue (see ``_detect_hbonds_case1_vectorized``).
         """
-        # Case 1: Residue is donor, other is acceptor
-        if residue.hbond_donors:
-            self._detect_hbonds_case1_vectorized(residue, all_hba)
-        
-        # DEV NOTE: case 2 is redundant with case 1
-        # # Case 2: Residue is acceptor, other is donor
-        # if residue.hbond_acceptors:
-        #     self._detect_hbonds_case2_vectorized(residue, all_hbd)
+        if not residue.hbond_donors:
+            return
+        self._detect_hbonds_case1_vectorized(residue, self._all_hba)
     
     def _detect_hbonds_case1_vectorized(self, residue: Residue, all_hba: List):
         """Case 1: Residue is donor, other is acceptor (vectorized with sparse angle calculation)"""
@@ -869,7 +827,7 @@ class UnifiedInteractionDetector:
         if not residue.rings:
             return
 
-        all_rings = self.atom_props.rings
+        all_rings = self.sites.ring_views
         if not all_rings:
             return
 
@@ -992,8 +950,8 @@ class UnifiedInteractionDetector:
         if not (residue.rings or residue.pos_charged):
             return
 
-        all_rings = self.atom_props.rings
-        all_pos = self.atom_props.get_pos_charged()
+        all_rings = self.sites.ring_views
+        all_pos = self.get_pos_charged()
         
         if not all_rings or not all_pos:
             return
@@ -1132,7 +1090,7 @@ class UnifiedInteractionDetector:
             (don_angle, acc_angle) or (None, None) if angles cannot be calculated
         """
         # Get pre-computed C atom for the halogen donor
-        c_atom_idx = self.atom_props.halogen_donor_c_atoms.get(donor.idx)
+        c_atom_idx = self.sites.halogen_donor_c_atom.get(donor.idx)
         if c_atom_idx is None:
             # No pre-computed C atom (donor has 0 or >1 C neighbors)
             return None, None
@@ -1148,7 +1106,7 @@ class UnifiedInteractionDetector:
         don_angle = vecangle(vec_xc, vec_xo)
 
         # Get pre-computed Y atom for the acceptor
-        y_atom_idx = self.atom_props.halogen_acceptor_y_atoms.get(acceptor.idx)
+        y_atom_idx = self.sites.halogen_acceptor_y_atom.get(acceptor.idx)
         if y_atom_idx is None:
             # No pre-computed Y atom (acceptor has 0 or >1 proximal atoms)
             return don_angle, None
@@ -1341,23 +1299,12 @@ class UnifiedInteractionDetector:
         if not (residue.metal_atoms or residue.metal_binding_atoms):
             return
         
-        all_metals = self.atom_props.get_metals()
-        all_binding = self.atom_props.get_metal_binding()
+        all_metals = self.get_metals()
+        all_binding = self.get_metal_binding()
         
         # Early return if no metals or binding atoms in structure
         if not all_metals or not all_binding:
             return
-        
-        # Metal-specific distance thresholds
-        METAL_DIST_THRESHOLDS = {
-            'ZN': config.METAL_DIST_MAX_ZN,
-            'MG': config.METAL_DIST_MAX_MG,
-            'FE': config.METAL_DIST_MAX_FE,
-            'FE2': config.METAL_DIST_MAX_FE,
-            'FE3': config.METAL_DIST_MAX_FE,
-            'FE4': config.METAL_DIST_MAX_FE,
-            'K': config.METAL_DIST_MAX_K,
-        }
         
         # Use pre-computed coordinates (cached in _precompute_cached_data)
         # metals_coords = self._metals_coords
@@ -1378,8 +1325,9 @@ class UnifiedInteractionDetector:
                 metal = residue.metal_atoms[i]
                 binding = all_binding[j]
                 
-                # Apply metal-specific distance threshold
-                dist_threshold = METAL_DIST_THRESHOLDS.get(metal.resname, config.METAL_DIST_MAX)
+                # Apply element-specific distance threshold
+                dist_threshold = config.METAL_DIST_THRESHOLDS_BY_Z.get(
+                    metal.atomic_num, config.METAL_DIST_MAX)
                 distance = float(dist_matrix[i, j])
                 if distance >= dist_threshold:
                     continue
@@ -1626,7 +1574,7 @@ class UnifiedInteractionDetector:
         if not self._all_hbd_pairs:
             # Fallback: build from atom_props if not cached
             donor_h_pairs = []
-            for donor_idx, h_indices in self.atom_props.hbond_donors.items():
+            for donor_idx, h_indices in self.sites.donors_by_atom.items():
                 if h_indices:
                     first_h_idx = sorted(h_indices)[0]
                     donor = self.atom_container[donor_idx]
@@ -1850,7 +1798,7 @@ class UnifiedInteractionDetector:
         if not pistacking:
             return
         
-        all_rings = self.atom_props.rings
+        all_rings = self.sites.ring_views
         fused_rings = [r for r in all_rings if r.get('is_fused', False)]
         if not fused_rings:
             return
@@ -1955,7 +1903,7 @@ class UnifiedInteractionDetector:
 
             arm = (donor_idx, hbond.details.get('h_idx'))
             acceptor_idx = hbond.details.get('acceptor_idx')
-            capacity = self.atom_props.hbond_acceptor_capacity.get(
+            capacity = self.sites.acceptor_capacity.get(
                 acceptor_idx, config.HBOND_ACCEPTOR_MAX)
             used = used_acceptor_slots.get(acceptor_idx, 0)
 
@@ -2016,7 +1964,7 @@ class UnifiedInteractionDetector:
             return
 
         # Atoms of the same ring system (fused/bridged/spiro rings merged)
-        ring_system = self.atom_props.ring_system
+        ring_system = self.sites.ring_system
         min_topo_dist = config.HYDROPH_MIN_TOPOLOGICAL_DIST
 
         # Step 1: atom pairs already described by a halogen bond
@@ -2058,7 +2006,7 @@ class UnifiedInteractionDetector:
                 continue
 
             # 4. Covalently connected / geminal / vicinal
-            topo_dist = self.atom_props.topological_distance(a_idx, b_idx, max_dist=min_topo_dist - 1)
+            topo_dist = self.topological_distance(a_idx, b_idx, max_dist=min_topo_dist - 1)
             if topo_dist is not None:
                 n_topology += 1
                 continue
@@ -2104,6 +2052,15 @@ class UnifiedInteractionDetector:
         for inter in metal_inters:
             metal_groups[inter.atom_a_idx].append(inter)
 
+        # Carboxylate O -> group id.  The two O atoms of one carboxylate are a
+        # single chelate; their O-M-O bite angle must not be scored against an
+        # ideal polyhedron (it is ~55-60 degrees by construction).
+        carboxylate_group = {}
+        for group in self.chemical_groups:
+            if group.kind == 'carboxylate':
+                for o_idx in group.state.get('o', ()):
+                    carboxylate_group[o_idx] = group.gid
+
         # Ideal geometry templates: coordination_number -> list of ideal angles
         # For each CN, generate all unique ligand-metal-ligand angles
         geometry_templates = {
@@ -2129,6 +2086,15 @@ class UnifiedInteractionDetector:
         possible = []
 
         for metal_idx, interactions in metal_groups.items():
+            # Ionic metals (Na/Mg/K/Ca) have flexible, irregular coordination;
+            # grade by CN/distance/BVS instead of ideal-polyhedron RMS.
+            if self.atom_container[metal_idx].atomic_num in config.IONIC_METAL_ELEMENTS:
+                ionic_confirmed, ionic_possible = self._classify_ionic_metal(
+                    metal_idx, interactions)
+                confirmed.extend(ionic_confirmed)
+                possible.extend(ionic_possible)
+                continue
+
             n_ligands = len(interactions)
             if n_ligands < 2:
                 # Single-ligand metals: no geometry to check, keep as confirmed
@@ -2142,15 +2108,22 @@ class UnifiedInteractionDetector:
 
             # Get ligand atom coordinates
             ligand_coords = []
+            ligand_idxs = []
             for inter in interactions:
                 ligand_atom = self.atom_container[inter.atom_b_idx]
                 ligand_coords.append(ligand_atom.coords)
+                ligand_idxs.append(inter.atom_b_idx)
             ligand_coords = np.array(ligand_coords, dtype=np.float64)
 
             # Calculate all unique ligand-metal-ligand angles
             observed_angles = []
             for i in range(n_ligands):
                 for j in range(i + 1, n_ligands):
+                    # Skip the chelate bite angle of one carboxylate
+                    if (ligand_idxs[i] in carboxylate_group
+                            and carboxylate_group.get(ligand_idxs[i])
+                            == carboxylate_group.get(ligand_idxs[j])):
+                        continue
                     vec_i = ligand_coords[i] - metal_coords
                     vec_j = ligand_coords[j] - metal_coords
                     norm_i = np.linalg.norm(vec_i)
@@ -2200,55 +2173,26 @@ class UnifiedInteractionDetector:
             # Classify based on RMS deviation
             if best_rms <= config.METAL_GEOM_RMS_MAX:
                 # Good geometry: keep as confirmed with geometry annotation
+                details = {
+                    'geometry': best_geometry,
+                    'geometry_rms': float(best_rms),
+                    'n_ligands': n_ligands,
+                }
                 for inter in interactions:
-                    inter_dict = inter._asdict()
-                    details = dict(inter_dict['details'])
-                    details['geometry'] = best_geometry
-                    details['geometry_rms'] = float(best_rms)
-                    details['n_ligands'] = n_ligands
-                    confirmed.append(Interaction(
-                        type='metal',
-                        res_a_name=inter_dict['res_a_name'],
-                        res_a_chain=inter_dict['res_a_chain'],
-                        res_a_num=inter_dict['res_a_num'],
-                        res_b_name=inter_dict['res_b_name'],
-                        res_b_chain=inter_dict['res_b_chain'],
-                        res_b_num=inter_dict['res_b_num'],
-                        atom_a_name=inter_dict['atom_a_name'],
-                        atom_a_idx=inter_dict['atom_a_idx'],
-                        atom_b_name=inter_dict['atom_b_name'],
-                        atom_b_idx=inter_dict['atom_b_idx'],
-                        distance=inter_dict['distance'],
-                        angle=inter_dict['angle'],
-                        details=details,
-                        objs=inter_dict['objs'],
-                    ))
+                    confirmed.append(self._copy_metal_interaction(
+                        inter, 'metal', dict(details)))
             else:
                 # Poor geometry: move to possible
+                details = {
+                    'geometry': best_geometry or 'unknown',
+                    'geometry_rms': float(best_rms),
+                    'n_ligands': n_ligands,
+                    'filter_reason': (f'geometry_rms_{best_rms:.1f}_'
+                                      f'exceeds_max_{config.METAL_GEOM_RMS_MAX}'),
+                }
                 for inter in interactions:
-                    inter_dict = inter._asdict()
-                    details = dict(inter_dict['details'])
-                    details['geometry'] = best_geometry or 'unknown'
-                    details['geometry_rms'] = float(best_rms)
-                    details['n_ligands'] = n_ligands
-                    details['filter_reason'] = f'geometry_rms_{best_rms:.1f}_exceeds_max_{config.METAL_GEOM_RMS_MAX}'
-                    possible.append(Interaction(
-                        type='metal_possible',
-                        res_a_name=inter_dict['res_a_name'],
-                        res_a_chain=inter_dict['res_a_chain'],
-                        res_a_num=inter_dict['res_a_num'],
-                        res_b_name=inter_dict['res_b_name'],
-                        res_b_chain=inter_dict['res_b_chain'],
-                        res_b_num=inter_dict['res_b_num'],
-                        atom_a_name=inter_dict['atom_a_name'],
-                        atom_a_idx=inter_dict['atom_a_idx'],
-                        atom_b_name=inter_dict['atom_b_name'],
-                        atom_b_idx=inter_dict['atom_b_idx'],
-                        distance=inter_dict['distance'],
-                        angle=inter_dict['angle'],
-                        details=details,
-                        objs=inter_dict['objs'],
-                    ))
+                    possible.append(self._copy_metal_interaction(
+                        inter, 'metal_possible', dict(details)))
 
         # Update interactions
         self.interactions['metal'] = confirmed
@@ -2257,6 +2201,92 @@ class UnifiedInteractionDetector:
         if possible:
             logger.info(f'  Metal geometry analysis: {len(confirmed)} confirmed, '
                        f'{len(possible)} moved to possible (geometry mismatch)')
+
+    def _classify_ionic_metal(self, metal_idx: int,
+                              interactions: List[Interaction]):
+        """Grade an ionic metal by CN/distance/BVS instead of polyhedron RMS.
+
+        Ionic metals (Na/Mg/K/Ca) have flexible and often irregular
+        coordination spheres, so ideal-polyhedron matching is not chemically
+        meaningful.  A metal is confirmed when its coordination number is in
+        the expected range and its bond-valence sum matches the oxidation
+        state; otherwise all its interactions move to ``metal_possible``.
+        """
+        atom = self.atom_container[metal_idx]
+        znum = atom.atomic_num
+        cn = len(interactions)
+
+        cn_range = config.METAL_CN_RANGES.get(znum)
+        cn_ok = cn_range is not None and cn_range[0] <= cn <= cn_range[1]
+
+        expected = config.METAL_OXIDATION_STATES.get(znum)
+        bvs = 0.0
+        n_terms = 0
+        for inter in interactions:
+            donor = self.atom_container[inter.atom_b_idx]
+            r0 = config.METAL_BVS_R0.get((znum, donor.atomic_num))
+            if r0 is not None:
+                bvs += math.exp((r0 - inter.distance) / config.METAL_BVS_B)
+                n_terms += 1
+
+        # Only use BVS when every ligand has a parameter; otherwise fall back
+        # to CN/distance grading.
+        bvs_val = bvs if (n_terms == cn and n_terms > 0) else None
+        if bvs_val is None or expected is None:
+            bvs_ok = True
+        else:
+            bvs_ok = abs(bvs_val - expected) <= config.METAL_BVS_TOL
+
+        base_details = {
+            'geometry': 'irregular',
+            'coordination_number': cn,
+            'n_ligands': cn,
+            'cn_range': cn_range,
+            'cn_ok': cn_ok,
+            'bvs': bvs_val,
+            'bvs_expected': expected,
+            'bvs_ok': bvs_ok,
+            'mean_distance': float(np.mean([i.distance for i in interactions])),
+        }
+
+        if cn_ok and bvs_ok:
+            return ([self._copy_metal_interaction(i, 'metal', dict(base_details))
+                     for i in interactions], [])
+
+        reasons = []
+        if not cn_ok:
+            reasons.append(f'cn_{cn}_outside_{cn_range}')
+        if not bvs_ok:
+            reasons.append(f'bvs_{bvs_val:.2f}_expected_{expected}')
+        base_details['filter_reason'] = '; '.join(reasons)
+        return ([], [self._copy_metal_interaction(i, 'metal_possible',
+                                                  dict(base_details))
+                     for i in interactions])
+
+    @staticmethod
+    def _copy_metal_interaction(inter: Interaction, itype: str,
+                                details: dict) -> Interaction:
+        """Copy a metal Interaction with a new type and merged details."""
+        data = inter._asdict()
+        merged = dict(data['details'])
+        merged.update(details)
+        return Interaction(
+            type=itype,
+            res_a_name=data['res_a_name'],
+            res_a_chain=data['res_a_chain'],
+            res_a_num=data['res_a_num'],
+            res_b_name=data['res_b_name'],
+            res_b_chain=data['res_b_chain'],
+            res_b_num=data['res_b_num'],
+            atom_a_name=data['atom_a_name'],
+            atom_a_idx=data['atom_a_idx'],
+            atom_b_name=data['atom_b_name'],
+            atom_b_idx=data['atom_b_idx'],
+            distance=data['distance'],
+            angle=data['angle'],
+            details=merged,
+            objs=data['objs'],
+        )
 
     def _get_atom_name(self, atom_info) -> str:
         """Get atom name from OBAtom"""
