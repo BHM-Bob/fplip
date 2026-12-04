@@ -4,9 +4,9 @@
 Design constraint: **zero new dependencies**. fplip already ships numpy and
 scipy; this module uses only those plus the standard library. It does **not**
 re-implement hydrophobic detection -- it consumes
-`AtomProperties.hydrophobic_atoms`, which is the single source of truth for
-what fplip considers hydrophobic. Anything that changes
-`_identify_hydrophobic` automatically propagates here.
+``MoleculeComplex.interaction_sites.hydrophobic``, which is the single source
+of truth for what fplip considers hydrophobic. Anything that changes the
+chemical-group pipeline automatically propagates here.
 
 All tunables live in ``fplip.basic.config`` under the ``SASA_`` prefix and are
 read at call time, so a batch run can adjust them once via
@@ -51,12 +51,21 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Sequence
+from typing import (TYPE_CHECKING, Any, Callable, Dict, Iterable, List,
+                    Optional, Sequence, Union)
 
 import numpy as np
 from scipy.spatial import cKDTree
 
 from fplip.basic import config
+
+if TYPE_CHECKING:
+    from fplip.all_atom.atom_container import AtomInfo
+    from fplip.all_atom.interaction_site import SiteContainer
+    from fplip.all_atom.molecule_complex import MoleculeComplex
+
+LigandSelector = Union[Callable[['AtomInfo'], bool], Iterable[int]]
+"""How ``ligand_sel`` may be given: a per-atom predicate or fplip atom indices."""
 
 # --------------------------------------------------------------------------
 # Result objects
@@ -140,7 +149,7 @@ _Z_TO_SYMBOL: Dict[int, str] = {
 }
 
 
-def _element_of(atom) -> str:
+def _element_of(atom: AtomInfo) -> str:
     """Element symbol from a fplip ``AtomInfo`` (robust to missing attrs)."""
     z = getattr(atom, 'atomic_num', None)
     if z is not None:
@@ -154,7 +163,7 @@ def _element_of(atom) -> str:
     return 'C'
 
 
-def _coords_of(atoms: Sequence) -> np.ndarray:
+def _coords_of(atoms: Sequence[AtomInfo]) -> np.ndarray:
     return np.array([a.coords for a in atoms], dtype=np.float64)
 
 
@@ -342,9 +351,9 @@ def _sasa_array_reference(coords: np.ndarray, radii: np.ndarray,
 # Hydrophobic mask (delegated to fplip)
 # --------------------------------------------------------------------------
 
-def hydrophobic_mask(mol,
+def hydrophobic_mask(mol: MoleculeComplex,
                      include_attached_h: bool = True,
-                     atom_props=None) -> np.ndarray:
+                     interaction_sites: Optional[SiteContainer] = None) -> np.ndarray:
     """Boolean mask aligned with ``mol.atom_container`` iteration order.
 
     Parameters
@@ -357,27 +366,28 @@ def hydrophobic_mask(mol,
         the total buried area), so omitting them loses most of the signal. Set
         this True (the default) unless you specifically want the
         heavy-atom-only figure.
-    atom_props : AtomProperties, optional
-        Pass a pre-built instance to avoid recomputation when the caller
-        already has one.
+    interaction_sites : SiteContainer, optional
+        Reuse a pre-built container; defaults to ``mol.interaction_sites``.
 
     Returns
     -------
     (n_atoms,) bool
     """
-    if atom_props is None:
-        from fplip.all_atom.atom_properties import AtomProperties
-        atom_props = AtomProperties(mol.atom_container)
+    if interaction_sites is None:
+        interaction_sites = mol.interaction_sites
+    if interaction_sites is None:
+        mol.build_chemistry()
+        interaction_sites = mol.interaction_sites
 
     atoms = list(mol.atom_container)
     mask = np.zeros(len(atoms), dtype=bool)
-    hydro = atom_props.hydrophobic_atoms
+    hydro = {site.atoms[0] for site in interaction_sites.hydrophobic if site.atoms}
     for k, atom in enumerate(atoms):
         if atom.idx in hydro:
             mask[k] = True
 
     if include_attached_h:
-        neighbours = getattr(atom_props, 'atom_neighbors', {})
+        neighbours = mol.topology.neighbors if mol.topology is not None else {}
         # ``atoms`` follows mol.atom_container iteration order, which is the
         # same sorted-by-idx order that idx_to_array_pos encodes.
         idx_to_pos = mol.atom_container.idx_to_array_pos
@@ -398,8 +408,7 @@ def hydrophobic_mask(mol,
 # Public entry points
 # --------------------------------------------------------------------------
 
-def compute_sasa(mol,
-                 atom_props=None,
+def compute_sasa(mol: MoleculeComplex,
                  probe: Optional[float] = None,
                  n_point: Optional[int] = None,
                  include_attached_h: bool = True) -> SasaResult:
@@ -425,8 +434,7 @@ def compute_sasa(mol,
     radii = _radii_of(elements, probe)
 
     sasa = _sasa_array(coords, radii, n_point=n_point)
-    mask = hydrophobic_mask(mol, include_attached_h=include_attached_h,
-                            atom_props=atom_props)
+    mask = hydrophobic_mask(mol, include_attached_h=include_attached_h)
 
     return SasaResult(
         atom_order=np.array([a.idx for a in atoms], dtype=np.int64),
@@ -436,7 +444,8 @@ def compute_sasa(mol,
     )
 
 
-def _ligand_mask(atoms: Sequence, ligand_sel, require_proper_subset: bool) -> np.ndarray:
+def _ligand_mask(atoms: Sequence[AtomInfo], ligand_sel: Optional[LigandSelector],
+                 require_proper_subset: bool) -> np.ndarray:
     """Boolean ligand mask aligned with ``atoms``.
 
     ``ligand_sel`` may be ``None`` (use fplip's ``component_type``), a callable
@@ -467,7 +476,7 @@ def _ligand_mask(atoms: Sequence, ligand_sel, require_proper_subset: bool) -> np
     return is_lig
 
 
-def _sasa_for_subset(atoms: Sequence, keep: np.ndarray,
+def _sasa_for_subset(atoms: Sequence[AtomInfo], keep: np.ndarray,
                      probe: float, n_point: Optional[int]) -> np.ndarray:
     idx = np.where(keep)[0]
     sub = [atoms[k] for k in idx]
@@ -480,9 +489,8 @@ def _sasa_for_subset(atoms: Sequence, keep: np.ndarray,
     return out
 
 
-def buried_area(mol,
-                ligand_sel=None,
-                atom_props=None,
+def buried_area(mol: MoleculeComplex,
+                ligand_sel: Optional[LigandSelector] = None,
                 probe: Optional[float] = None,
                 n_point: Optional[int] = None,
                 include_attached_h: bool = True) -> SasaResult:
@@ -522,8 +530,6 @@ def buried_area(mol,
         * ``callable`` -> ``ligand_sel(atom) -> bool``
         * an iterable of fplip atom indices
 
-    atom_props : AtomProperties, optional
-        Reuse a pre-built instance to avoid recomputing hydrophobic flags.
     probe : float, optional
         Solvent probe radius; defaults to ``config.SASA_PROBE_RADIUS`` (1.4 A).
     n_point : int, optional
@@ -568,8 +574,7 @@ def buried_area(mol,
     buried[is_rec] = rec_alone[is_rec] - sasa_complex[is_rec]
     buried = np.maximum(buried, 0.0)
 
-    mask = hydrophobic_mask(mol, include_attached_h=include_attached_h,
-                            atom_props=atom_props)
+    mask = hydrophobic_mask(mol, include_attached_h=include_attached_h)
 
     return SasaResult(
         atom_order=np.array([a.idx for a in atoms], dtype=np.int64),
@@ -579,9 +584,8 @@ def buried_area(mol,
     )
 
 
-def hydrophobic_sasa(mol,
-                     ligand_sel=None,
-                     atom_props=None,
+def hydrophobic_sasa(mol: MoleculeComplex,
+                     ligand_sel: Optional[LigandSelector] = None,
                      probe: Optional[float] = None,
                      n_point: Optional[int] = None,
                      include_attached_h: bool = True) -> Dict[str, float]:
@@ -619,7 +623,7 @@ def hydrophobic_sasa(mol,
     # mask built here can skip that check.
     is_lig = _ligand_mask(atoms, ligand_sel, require_proper_subset=False)
 
-    res = buried_area(mol, ligand_sel=ligand_sel, atom_props=atom_props,
+    res = buried_area(mol, ligand_sel=ligand_sel,
                       probe=probe, n_point=n_point,
                       include_attached_h=include_attached_h)
 
@@ -640,7 +644,7 @@ def hydrophobic_sasa(mol,
 
 def load_complex(pdb_path: str,
                  keep_existing_hydrogens: bool = True,
-                 **cfg_kwargs):
+                 **cfg_kwargs: Any) -> MoleculeComplex:
     """Load a complex with a predictable hydrogen state.
 
     ``NOHYDRO`` is an ordinary module-level config in fplip: setting it applies

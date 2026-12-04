@@ -207,6 +207,12 @@ class TrajectoryAnalyzer:
         water_chain : str|list[str]
             Chain ID for water residues (default 'W')
         """
+        if self.detector is not None:
+            raise RuntimeError(
+                'call load_waters() before setup_detector(): loading waters '
+                'rebuilds the chemistry layer and would leave the existing '
+                'detector holding stale topology/sites.')
+
         water_chain = [water_chain] if isinstance(water_chain, str) else water_chain
         self.water_ags = filter_atoms_by_chains(self.u.atoms, water_chain)
         self.water_atoms = []
@@ -265,9 +271,14 @@ class TrajectoryAnalyzer:
                 residue.add_atom(atom)
                 # Set back-reference from atom to residue for efficient lookup
                 atom.residue_obj = residue
-            # Only AtomInfo supports pre-computed charge groups
-            residue.finalize(precompute_charge_groups=False)
+            residue.finalize()
             self.mol.residues.append(residue)
+
+        # The waters are added after load_pdb already built the chemistry layer,
+        # so rebuild it: without this the water atoms have no topology entry and
+        # no interaction sites, which silently disables every water-mediated
+        # interaction (H-bonds, water bridges, metal coordination).
+        self.mol.build_chemistry()
 
     def align_with_mda(self, frame: int = 0) -> bool:
         """Align OpenBabel molecule with MDA universe using KD-tree.
@@ -307,26 +318,16 @@ class TrajectoryAnalyzer:
         self._aligned = (matched == len(self.mol.atom_container))
         return self._aligned
 
-    def setup_detector(self, atom_props=None):
+    def setup_detector(self):
         """Setup interaction detector after alignment.
 
-        Parameters
-        ----------
-        atom_props : AtomProperties, optional
-            AtomProperties instance (created if not provided)
+        The detector consumes ``MoleculeComplex`` directly; all chemistry comes
+        from the chemical-group pipeline built by ``MoleculeComplex``.
         """
         if self.mol is None:
             raise RuntimeError("Molecule not loaded. Call load_molecule() first.")
 
-        if atom_props is None:
-            from fplip.all_atom.atom_properties import AtomProperties
-            atom_props = AtomProperties(self.mol.atom_container)
-
-        self.detector = UnifiedInteractionDetector(
-            self.mol.atom_container,
-            atom_props,
-            self.mol.residues
-        )
+        self.detector = UnifiedInteractionDetector(self.mol)
         # pre-collect data for distant water filter
         self.water_residues = [r for r in self.detector.residues if r.is_water]
         return self.detector
@@ -436,6 +437,11 @@ class TrajectoryAnalyzer:
         """
         if self.detector is None:
             raise RuntimeError("Detector not setup. Call setup_detector() first.")
+
+        # ``_precompute_cached_data`` reads the per-residue charge groups, which
+        # only exist after the one-time aggregation step.
+        if not self._detector_precomputed:
+            self.precompute_detector_once()
 
         self.u.trajectory[frame_idx]
         mda_coords = self.u.atoms.positions

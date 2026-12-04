@@ -26,7 +26,6 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fplip.all_atom.atom_properties import AtomProperties
 from fplip.all_atom.interaction_detector import UnifiedInteractionDetector
 from fplip.all_atom.molecule_complex import MoleculeComplex
 from fplip.basic import config
@@ -182,11 +181,8 @@ def _analyze_conformation(complex_data: Dict, nohydro: bool = True) -> Dict:
         mol.load_pdb(temp_path, as_string=False)
         mol.build_distance_matrix()
 
-        # Detect atom properties
-        props = AtomProperties(mol.atom_container)
-
         # Detect interactions
-        detector = UnifiedInteractionDetector(mol.atom_container, props, mol.residues)
+        detector = UnifiedInteractionDetector(mol)
         interactions = detector.detect_all()
 
         # Prepare atom coordinates
@@ -381,11 +377,8 @@ def cmd_analyze(args):
     print(f"  Loaded {len(mol.atom_container)} atoms")
     print(f"  Found {len(mol.residues)} residues")
 
-    # Detect atom properties
-    props = AtomProperties(mol.atom_container)
-
     # Detect interactions
-    detector = UnifiedInteractionDetector(mol.atom_container, props, mol.residues)
+    detector = UnifiedInteractionDetector(mol)
     interactions = detector.detect_all()
 
     # Count interactions
