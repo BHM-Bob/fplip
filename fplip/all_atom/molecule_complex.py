@@ -4,6 +4,14 @@ Molecule Complex Module
 Provides unified loading and management of all molecular components
 in a PDB structure, treating all atoms equally regardless of their
 role (protein, ligand, DNA/RNA, etc.)
+
+Two hierarchies are kept explicit here:
+
+* storage:   atom -> residue -> molecule
+* transfer:  atom -> chemical group -> interaction site
+
+``load_pdb`` fills the storage hierarchy and then automatically builds chemical
+groups and interaction sites.
 """
 
 import os
@@ -17,10 +25,15 @@ from mbapy_lite.file import opts_file
 from openbabel import pybel
 
 from fplip.all_atom.atom_container import AtomContainer, AtomInfo
+from fplip.all_atom.chemical_groups import (ATOM_MODULES, METAL_MODULES,
+                                            RING_MODULES, SINGLE_ATOM_MODULES)
+from fplip.all_atom.chemical_groups.base import ChemicalGroup
 from fplip.all_atom.residue import Residue
+from fplip.all_atom.interaction_site import SiteContainer
+from fplip.all_atom.topology import Topology
 from fplip.basic import config
 from fplip.basic.logger import logger
-from fplip.basic.supplemental import extract_pdbid, read_pdb, tilde_expansion
+from fplip.basic.supplemental import extract_pdbid, read_pdb
 from fplip.structure.pdb import PDBParser
 
 
@@ -63,10 +76,15 @@ class MoleculeComplex:
         self.residues_info: Dict[Tuple[str, str, int], dict] = {}
         self.residues: List[Residue] = []  # List of Residue objects
         ## Group atoms by residue
-        self.residue_groups = defaultdict(list) # Dict[Tuple[str, str, int], List[AtomInfo]]
+        self.residue_groups: Dict[Tuple[str, str, int], List[AtomInfo]] = defaultdict(list)
 
         # Source files
         self.sourcefiles: Dict[str, str] = {}
+
+        # Chemistry (filled by build_chemistry)
+        self.topology: Optional[Topology] = None
+        self.chemical_groups: List[ChemicalGroup] = []
+        self.interaction_sites: Optional[SiteContainer] = None
         
     def load_pdb(self, pdbpath: str, as_string: bool = False, 
                  fix_pdb: bool = True) -> None:
@@ -131,10 +149,20 @@ class MoleculeComplex:
         self.atom_container.build_coordinate_array()
 
         # Build residues
-        self._build_residues()
+        self._initialize_residues()
 
         logger.info(f'Loaded {len(self.atom_container)} atoms, {len(self.residues)} residues')
         logger.info(f'Components: {self._get_component_summary()}')
+
+        # Build chemical groups and interaction sites
+        self.build_chemistry()
+
+    @classmethod
+    def from_pdb(cls, pdbpath: str, as_string: bool = False,
+                 fix_pdb: bool = True, cfg_kwgs: Dict[str, Any] = None) -> 'MoleculeComplex':
+        mol = cls(cfg_kwgs)
+        mol.load_pdb(pdbpath, as_string=as_string, fix_pdb=fix_pdb)
+        return mol
         
     def _set_pdb_id(self):
         """Determine PDB ID from header or filename"""
@@ -150,7 +178,7 @@ class MoleculeComplex:
     def _initialize_atoms(self):
         """Initialize all atoms from the OpenBabel molecule"""
         obmol = self.ob_molecule.OBMol
-        
+
         for obatom in pybel.ob.OBMolAtomIter(obmol):
             # Get original index (1-based in PDB)
             orig_idx = obatom.GetIdx()
@@ -162,23 +190,51 @@ class MoleculeComplex:
                 orig_idx=orig_idx
             )
             
-            # Add to container
+            # atom container
             self.atom_container.add_atom(atom_info)
-
-            # Track chains and residues
+            
+            # residues map
+            res_key = (atom_info.resname, atom_info.chain, atom_info.resnum)
+            self.residue_groups[res_key].append(atom_info)
+            
+            # chains set
             self.chains.add(atom_info.chain)
 
-            res_key = (atom_info.resname, atom_info.chain, atom_info.resnum)
-            if res_key not in self.residues_info:
-                self.residues_info[res_key] = {
-                    'name': atom_info.resname,
-                    'chain': atom_info.chain,
-                    'num': atom_info.resnum,
-                    'component_type': atom_info.component_type
-                }
+    @staticmethod
+    def _determine_component_type(atom: AtomInfo, residue_atom_count: int = 0) -> str:
+        """Determine the type of molecular component this atom belongs to.
 
-        # # Build Polars DataFrame for fast atom queries
-        # self._build_atoms_dataframe()
+        A metal ion is identified by element + single-atom residue rather than
+        by residue name, so CA, CAL, CA2 and ZN1 are all handled uniformly.
+        """
+        if not atom.residue:
+            return "unknown"
+
+        res_name = atom.resname.strip()
+
+        # Metal ion: a single-atom residue whose element is a metal.
+        if (atom.atomic_num in config.METAL_ELEMENT_NUMS
+                and residue_atom_count == 1):
+            return "ion"
+
+        # Check for water
+        if atom.residue.GetResidueProperty(9):  # 9 is water
+            return "water"
+
+        # Check for standard amino acids. OpenBabel does not know the
+        # protonation-state residue names (HID/HIE/HIP, ...), so treat them
+        # as protein residues explicitly.
+        if atom.residue.GetResidueProperty(0) or res_name in config.PROTEIN_RESIDUE_ALIASES:  # 0 is amino acid
+            return "protein"
+
+        # Check for DNA/RNA
+        if res_name in config.DNA:
+            return "dna"
+        if res_name in config.RNA:
+            return "rna"
+
+        # Everything else is considered a ligand
+        return "ligand"
 
     def _build_atoms_dataframe(self):
         """Build Polars DataFrame with atom information for fast queries.
@@ -226,14 +282,8 @@ class MoleculeComplex:
         self.atoms_df = pl.DataFrame(data)
         logger.debug(f'Built atoms DataFrame with {len(self.atoms_df)} rows')
 
-    def _build_residues(self):
+    def _initialize_residues(self):
         """Build Residue objects from atoms"""
-
-        # Group atoms by residue
-        for atom in self.atom_container:
-            res_key = (atom.resname, atom.chain, atom.resnum)
-            self.residue_groups[res_key].append(atom)
-
         # Create Residue objects (sorted by residue key for determinism)
         self.residues = []
         for res_key in sorted(self.residue_groups.keys()):
@@ -243,6 +293,9 @@ class MoleculeComplex:
 
             for atom in atoms:
                 residue.add_atom(atom)
+                # Determine component type (with residue atom count for metal ions)
+                atom.component_type = self._determine_component_type(atom, len(atoms))
+                self.atom_container.component_atoms[atom.component_type].append(atom.idx)
                 # Set back-reference from atom to residue for efficient lookup
                 atom.residue_obj = residue
 
@@ -250,6 +303,87 @@ class MoleculeComplex:
             self.residues.append(residue)
 
         logger.info(f'Built {len(self.residues)} residues')
+
+    def residue_by_key(self) -> Dict[Tuple[str, str, int], Residue]:
+        """Map (resname, chain, resnum) to its Residue object."""
+        return {residue.key: residue for residue in self.residues}
+
+    # -------------------------------------------------------------- chemistry
+    def build_chemistry(self) -> 'MoleculeComplex':
+        """Build chemical groups and interaction sites.
+
+        Seed order: rings -> multi-atom groups -> metals -> single-atom groups.
+        A group owns its atoms by default; the generic aromatic ring group only
+        owns the ring role, leaving its atoms available to single-atom groups.
+        """
+        topol = Topology(self.atom_container)
+        self.topology = topol
+
+        chemical_groups: List[ChemicalGroup] = []
+        interaction_sites = SiteContainer()
+        claimed_atoms = set()
+
+        def register(chemical_group: ChemicalGroup, module):
+            chemical_group.gid = len(chemical_groups)
+            chemical_groups.append(chemical_group)
+            interaction_sites.extend(module.emit(chemical_group, topol))
+            if getattr(module, 'CLAIMS_ATOMS', True):
+                claimed_atoms.update(chemical_group.atoms)
+
+        # 1) Ring seeds. Special rings first; aromatic_ring is the fallback.
+        for ring in topol.rings:
+            for module in RING_MODULES:
+                chemical_group = module.detect(ring, topol)
+                if chemical_group is None:
+                    continue
+                register(chemical_group, module)
+                break
+
+        # 2) Multi-atom atom-seed groups, dispatched by element.
+        for atom in topol.atoms:
+            if atom.is_hydrogen or atom.idx in claimed_atoms:
+                continue
+            for module in ATOM_MODULES.get(atom.atomic_num, ()):
+                if atom.idx in claimed_atoms:
+                    break
+                chemical_group = module.detect(atom, topol)
+                if chemical_group is not None:
+                    register(chemical_group, module)
+                    break
+
+        # 3) Metal ions (seed by residue name, not by element).
+        for idx in sorted(topol.metals):
+            if idx in claimed_atoms:
+                continue
+            atom = topol.atom(idx)
+            for module in METAL_MODULES:
+                chemical_group = module.detect(atom, topol)
+                if chemical_group is not None:
+                    register(chemical_group, module)
+                    break
+
+        # 4) Single-atom groups for every atom still unclaimed.
+        for atom in topol.atoms:
+            if atom.is_hydrogen or atom.idx in claimed_atoms:
+                continue
+            for module in SINGLE_ATOM_MODULES:
+                chemical_group = module.detect(atom, topol)
+                if chemical_group is not None:
+                    register(chemical_group, module)
+                    break
+
+        self.chemical_groups = chemical_groups
+        self.interaction_sites = interaction_sites
+        interaction_sites.build_views(topol, chemical_groups)
+        self._attach_groups_to_residues(chemical_groups)
+        return self
+
+    def _attach_groups_to_residues(self, chemical_groups: List[ChemicalGroup]):
+        residues = self.residue_by_key()
+        for chemical_group in chemical_groups:
+            residue = residues.get(chemical_group.residue_key)
+            if residue is not None:
+                residue.group_ids.append(chemical_group.gid)
 
     def _get_component_summary(self) -> Dict[str, int]:
         """Get summary of component types"""

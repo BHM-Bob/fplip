@@ -12,8 +12,6 @@ from typing import TYPE_CHECKING, Dict, List, Optional, Set, Union
 import numpy as np
 from MDAnalysis.core import AtomGroup as MDAtomGroup
 
-from fplip.basic import config
-
 if TYPE_CHECKING:
     from fplip.all_atom.residue import Residue
 
@@ -52,42 +50,13 @@ class AtomInfo:
         else:
             self.atom_name: str = self.atom_type
         
-        # Component type (protein, ligand, dna, rna, water, ion)
-        self.component_type = self._determine_component_type()
+        # Component type (protein, ligand, dna, rna, water, ion).
+        # Assigned by MoleculeComplex, which owns the residue-name alias tables.
+        self.component_type: str = 'unknown'
 
         # MDA index for trajectory coordinate updates (set by align_with_mda)
         self.mda_idx: Optional[int] = None
-        
-    def _determine_component_type(self) -> str:
-        """Determine the type of molecular component this atom belongs to"""
-        if not self.residue:
-            return "unknown"
-        
-        res_name = self.resname.strip()
-        
-        # Check for water
-        if self.residue.GetResidueProperty(9):  # 9 is water
-            return "water"
-        
-        # Check for standard amino acids. OpenBabel does not know the
-        # protonation-state residue names (HID/HIE/HIP, ...), so treat them
-        # as protein residues explicitly.
-        if self.residue.GetResidueProperty(0) or res_name in config.PROTEIN_RESIDUE_ALIASES:  # 0 is amino acid
-            return "protein"
-        
-        # Check for DNA/RNA
-        if res_name in config.DNA:
-            return "dna"
-        if res_name in config.RNA:
-            return "rna"
-        
-        # Check for metal ions
-        if res_name in config.METAL_IONS:
-            return "ion"
-        
-        # Everything else is considered a ligand
-        return "ligand"
-    
+
     def __le__(self, other: 'AtomInfo') -> bool:
         return self.idx <= other.idx
     
@@ -195,7 +164,7 @@ class AtomContainer:
         self.atoms_by_orig_idx[atom_info.orig_idx] = atom_info
         
         # Add to component sets
-        self.component_atoms[atom_info.component_type].append(atom_info.idx)
+        ## set in molecule_complex.MoleculeComplex._initialize_residues; in residues, not atoms
         
         # Add to residue sets
         ## residue-atom access is proveided in MoleculeComplex.residue_groups
