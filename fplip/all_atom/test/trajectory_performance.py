@@ -215,7 +215,7 @@ class TrajectoryAnalyzerPerformanceTest(unittest.TestCase):
             times.append(elapsed)
 
         n_waters = len(self.analyzer.water_atoms)
-        n_water_residues = len(self.analyzer.water_residues)
+        n_water_residues = len(self.analyzer.water_residues_dict)
 
         print(f"\n[PERF] Water loading (load_waters):")
         print(f"  Average: {np.mean(times)*1000:.2f} ms")

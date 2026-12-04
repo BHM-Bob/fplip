@@ -8,7 +8,6 @@ aligned with original PLIP test cases.
 import unittest
 from pathlib import Path
 
-from fplip.all_atom.atom_properties import AtomProperties
 from fplip.all_atom.interaction_detector import UnifiedInteractionDetector
 from fplip.all_atom.molecule_complex import MoleculeComplex
 
@@ -25,10 +24,9 @@ class AllAtomPiStackingTest(unittest.TestCase):
         """Helper method to analyze a PDB file."""
         mol = MoleculeComplex()
         mol.load_pdb(self.test_data_dir + pdb_file)
-        props = AtomProperties(mol.atom_container)
-        detector = UnifiedInteractionDetector(mol.atom_container, props, mol.residues)
+        detector = UnifiedInteractionDetector(mol)
         interactions = detector.detect_all()
-        return interactions, mol, props
+        return interactions, mol, mol.interaction_sites
 
     def test_4dst_pistacking_detection(self):
         """Test pi-stacking detection for 4dst with GCP ligand.
@@ -88,14 +86,14 @@ class AllAtomPiStackingTest(unittest.TestCase):
         """Test that aromatic rings are correctly identified."""
         mol = MoleculeComplex()
         mol.load_pdb(self.test_data_dir + '4dst_protonated.pdb')
-        props = AtomProperties(mol.atom_container)
 
         # Should detect aromatic rings
-        self.assertTrue(len(props.rings) > 0,
+        rings = mol.interaction_sites.ring_views
+        self.assertTrue(len(rings) > 0,
                        "Should detect aromatic rings")
 
         # Check ring properties
-        for ring in props.rings:
+        for ring in rings:
             self.assertIn('center', ring, "Ring should have center")
             self.assertIn('normal', ring, "Ring should have normal")
             self.assertIn('indices', ring, "Ring should have atom indices")

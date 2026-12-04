@@ -1,7 +1,7 @@
 {
   "test_case": "2w0s",
   "pdb_file": "2w0s.pdb",
-  "created_at": "2026-10-26T17:56:54.717308",
+  "created_at": "2026-12-03T21:16:17.362791",
   "num_residues": 421,
   "num_atoms": 3319,
   "interactions": {
@@ -129,6 +129,16 @@
       {
         "interaction_type": "hydrophobic",
         "res_a_name": "ALA",
+        "res_a_num": 102,
+        "res_a_chain": "A",
+        "res_b_name": "BVP",
+        "res_b_num": 1207,
+        "res_b_chain": "A",
+        "distance": 3.9639891523565005
+      },
+      {
+        "interaction_type": "hydrophobic",
+        "res_a_name": "ALA",
         "res_a_num": 103,
         "res_a_chain": "A",
         "res_b_name": "GLU",
@@ -215,6 +225,16 @@
         "res_b_num": 1209,
         "res_b_chain": "B",
         "distance": 3.7914052803676896
+      },
+      {
+        "interaction_type": "hydrophobic",
+        "res_a_name": "ALA",
+        "res_a_num": 70,
+        "res_a_chain": "B",
+        "res_b_name": "BVP",
+        "res_b_num": 1209,
+        "res_b_chain": "B",
+        "distance": 3.8571794098797114
       },
       {
         "interaction_type": "hydrophobic",
@@ -325,6 +345,16 @@
         "res_b_num": 157,
         "res_b_chain": "B",
         "distance": 3.9361413846557918
+      },
+      {
+        "interaction_type": "hydrophobic",
+        "res_a_name": "ALA",
+        "res_a_num": 102,
+        "res_a_chain": "B",
+        "res_b_name": "BVP",
+        "res_b_num": 1207,
+        "res_b_chain": "B",
+        "distance": 3.7737747680538645
       },
       {
         "interaction_type": "hydrophobic",
@@ -790,6 +820,16 @@
         "interaction_type": "hydrophobic",
         "res_a_name": "BVP",
         "res_a_num": 1207,
+        "res_a_chain": "A",
+        "res_b_name": "VAL",
+        "res_b_num": 64,
+        "res_b_chain": "A",
+        "distance": 3.4209006124118844
+      },
+      {
+        "interaction_type": "hydrophobic",
+        "res_a_name": "BVP",
+        "res_a_num": 1207,
         "res_a_chain": "B",
         "res_b_name": "TYR",
         "res_b_num": 101,
@@ -915,6 +955,16 @@
         "res_b_num": 101,
         "res_b_chain": "B",
         "distance": 3.5794756599256288
+      },
+      {
+        "interaction_type": "hydrophobic",
+        "res_a_name": "BVP",
+        "res_a_num": 1207,
+        "res_a_chain": "B",
+        "res_b_name": "VAL",
+        "res_b_num": 64,
+        "res_b_chain": "B",
+        "distance": 3.8253457360087073
       },
       {
         "interaction_type": "hydrophobic",
@@ -4899,7 +4949,7 @@
         "res_b_name": "ASP",
         "res_b_num": 123,
         "res_b_chain": "A",
-        "distance": 3.7252852239795
+        "distance": 3.5402206499030524
       },
       {
         "interaction_type": "saltbridge",
@@ -4909,17 +4959,7 @@
         "res_b_name": "ASP",
         "res_b_num": 50,
         "res_b_chain": "A",
-        "distance": 4.879438959097199
-      },
-      {
-        "interaction_type": "saltbridge",
-        "res_a_name": "ARG",
-        "res_a_num": 41,
-        "res_a_chain": "A",
-        "res_b_name": "GLU",
-        "res_b_num": 142,
-        "res_b_chain": "A",
-        "distance": 3.91859242018809
+        "distance": 4.849826852579379
       },
       {
         "interaction_type": "saltbridge",
@@ -4934,22 +4974,22 @@
       {
         "interaction_type": "saltbridge",
         "res_a_name": "ARG",
-        "res_a_num": 72,
+        "res_a_num": 41,
         "res_a_chain": "A",
         "res_b_name": "GLU",
-        "res_b_num": 116,
+        "res_b_num": 142,
         "res_b_chain": "A",
-        "distance": 3.7789512066474513
+        "distance": 3.730088939958403
       },
       {
         "interaction_type": "saltbridge",
         "res_a_name": "ARG",
         "res_a_num": 72,
         "res_a_chain": "A",
-        "res_b_name": "BVP",
-        "res_b_num": 1207,
+        "res_b_name": "GLU",
+        "res_b_num": 116,
         "res_b_chain": "A",
-        "distance": 4.957806722735369
+        "distance": 3.604020428632446
       },
       {
         "interaction_type": "saltbridge",
@@ -4959,7 +4999,17 @@
         "res_b_name": "ASP",
         "res_b_num": 13,
         "res_b_chain": "A",
-        "distance": 4.811529578926945
+        "distance": 4.758834337314128
+      },
+      {
+        "interaction_type": "saltbridge",
+        "res_a_name": "ARG",
+        "res_a_num": 93,
+        "res_a_chain": "A",
+        "res_b_name": "BVP",
+        "res_b_num": 1207,
+        "res_b_chain": "A",
+        "distance": 4.934202063150638
       },
       {
         "interaction_type": "saltbridge",
@@ -4984,22 +5034,12 @@
       {
         "interaction_type": "saltbridge",
         "res_a_name": "ARG",
-        "res_a_num": 93,
-        "res_a_chain": "A",
-        "res_b_name": "BVP",
-        "res_b_num": 1207,
-        "res_b_chain": "A",
-        "distance": 4.934202063150638
-      },
-      {
-        "interaction_type": "saltbridge",
-        "res_a_name": "ARG",
         "res_a_num": 3,
         "res_a_chain": "B",
         "res_b_name": "ASP",
         "res_b_num": 123,
         "res_b_chain": "B",
-        "distance": 3.72048170417637
+        "distance": 3.5353485330303718
       },
       {
         "interaction_type": "saltbridge",
@@ -5009,17 +5049,7 @@
         "res_b_name": "ASP",
         "res_b_num": 50,
         "res_b_chain": "B",
-        "distance": 4.872631162364381
-      },
-      {
-        "interaction_type": "saltbridge",
-        "res_a_name": "ARG",
-        "res_a_num": 41,
-        "res_a_chain": "B",
-        "res_b_name": "GLU",
-        "res_b_num": 142,
-        "res_b_chain": "B",
-        "distance": 3.9103191685590053
+        "distance": 4.839813581120662
       },
       {
         "interaction_type": "saltbridge",
@@ -5034,22 +5064,22 @@
       {
         "interaction_type": "saltbridge",
         "res_a_name": "ARG",
-        "res_a_num": 72,
+        "res_a_num": 41,
         "res_a_chain": "B",
         "res_b_name": "GLU",
-        "res_b_num": 116,
+        "res_b_num": 142,
         "res_b_chain": "B",
-        "distance": 3.804040395859819
+        "distance": 3.71752689970093
       },
       {
         "interaction_type": "saltbridge",
         "res_a_name": "ARG",
         "res_a_num": 72,
         "res_a_chain": "B",
-        "res_b_name": "BVP",
-        "res_b_num": 1207,
+        "res_b_name": "GLU",
+        "res_b_num": 116,
         "res_b_chain": "B",
-        "distance": 4.522010448904337
+        "distance": 3.6319784553325754
       },
       {
         "interaction_type": "saltbridge",
@@ -5059,7 +5089,17 @@
         "res_b_name": "ASP",
         "res_b_num": 13,
         "res_b_chain": "B",
-        "distance": 4.771644091226138
+        "distance": 4.7192178642228395
+      },
+      {
+        "interaction_type": "saltbridge",
+        "res_a_name": "ARG",
+        "res_a_num": 93,
+        "res_a_chain": "B",
+        "res_b_name": "BVP",
+        "res_b_num": 1207,
+        "res_b_chain": "B",
+        "distance": 4.983956159518258
       },
       {
         "interaction_type": "saltbridge",
@@ -5083,23 +5123,13 @@
       },
       {
         "interaction_type": "saltbridge",
-        "res_a_name": "ARG",
-        "res_a_num": 93,
-        "res_a_chain": "B",
-        "res_b_name": "BVP",
-        "res_b_num": 1207,
-        "res_b_chain": "B",
-        "distance": 4.983956159518258
-      },
-      {
-        "interaction_type": "saltbridge",
         "res_a_name": "LYS",
         "res_a_num": 14,
         "res_a_chain": "A",
         "res_b_name": "GLU",
         "res_b_num": 141,
         "res_b_chain": "A",
-        "distance": 3.957878079083398
+        "distance": 3.93036273771264
       },
       {
         "interaction_type": "saltbridge",
@@ -5109,7 +5139,7 @@
         "res_b_name": "GLU",
         "res_b_num": 145,
         "res_b_chain": "A",
-        "distance": 4.088042875943885
+        "distance": 3.960237398187134
       },
       {
         "interaction_type": "saltbridge",
@@ -5119,7 +5149,7 @@
         "res_b_name": "ASP",
         "res_b_num": 92,
         "res_b_chain": "A",
-        "distance": 3.9410890203935613
+        "distance": 3.7955789084143676
       },
       {
         "interaction_type": "saltbridge",
@@ -5139,7 +5169,7 @@
         "res_b_name": "SO4",
         "res_b_num": 1208,
         "res_b_chain": "A",
-        "distance": 4.285439263366126
+        "distance": 4.2925542512587995
       },
       {
         "interaction_type": "saltbridge",
@@ -5149,7 +5179,17 @@
         "res_b_name": "ASP",
         "res_b_num": 51,
         "res_b_chain": "A",
-        "distance": 4.362226215541274
+        "distance": 4.349704185344102
+      },
+      {
+        "interaction_type": "saltbridge",
+        "res_a_name": "LYS",
+        "res_a_num": 105,
+        "res_a_chain": "A",
+        "res_b_name": "ASP",
+        "res_b_num": 61,
+        "res_b_chain": "A",
+        "distance": 4.60053586552697
       },
       {
         "interaction_type": "saltbridge",
@@ -5160,16 +5200,6 @@
         "res_b_num": 52,
         "res_b_chain": "A",
         "distance": 4.766278737128159
-      },
-      {
-        "interaction_type": "saltbridge",
-        "res_a_name": "LYS",
-        "res_a_num": 105,
-        "res_a_chain": "A",
-        "res_b_name": "ASP",
-        "res_b_num": 61,
-        "res_b_chain": "A",
-        "distance": 4.549012163829271
       },
       {
         "interaction_type": "saltbridge",
@@ -5189,7 +5219,7 @@
         "res_b_name": "GLU",
         "res_b_num": 163,
         "res_b_chain": "A",
-        "distance": 2.8581533471029057
+        "distance": 2.6748307423087563
       },
       {
         "interaction_type": "saltbridge",
@@ -5199,7 +5229,7 @@
         "res_b_name": "ASP",
         "res_b_num": 165,
         "res_b_chain": "A",
-        "distance": 4.599651109957509
+        "distance": 4.6466189320838485
       },
       {
         "interaction_type": "saltbridge",
@@ -5209,7 +5239,7 @@
         "res_b_name": "GLU",
         "res_b_num": 129,
         "res_b_chain": "A",
-        "distance": 4.445120033374928
+        "distance": 4.478118913115193
       },
       {
         "interaction_type": "saltbridge",
@@ -5219,7 +5249,7 @@
         "res_b_name": "GLU",
         "res_b_num": 156,
         "res_b_chain": "A",
-        "distance": 4.353136914915495
+        "distance": 4.238309627669975
       },
       {
         "interaction_type": "saltbridge",
@@ -5229,7 +5259,7 @@
         "res_b_name": "GLU",
         "res_b_num": 177,
         "res_b_chain": "A",
-        "distance": 4.729190604932077
+        "distance": 4.558136159660002
       },
       {
         "interaction_type": "saltbridge",
@@ -5239,7 +5269,7 @@
         "res_b_name": "GLU",
         "res_b_num": 182,
         "res_b_chain": "A",
-        "distance": 4.499796094145702
+        "distance": 4.41357210771502
       },
       {
         "interaction_type": "saltbridge",
@@ -5249,7 +5279,7 @@
         "res_b_name": "GLU",
         "res_b_num": 141,
         "res_b_chain": "B",
-        "distance": 3.9311712136602637
+        "distance": 3.9051872234247607
       },
       {
         "interaction_type": "saltbridge",
@@ -5259,7 +5289,7 @@
         "res_b_name": "GLU",
         "res_b_num": 145,
         "res_b_chain": "B",
-        "distance": 4.002987675890759
+        "distance": 3.8751233851324014
       },
       {
         "interaction_type": "saltbridge",
@@ -5269,7 +5299,7 @@
         "res_b_name": "ASP",
         "res_b_num": 92,
         "res_b_chain": "B",
-        "distance": 4.043757163826728
+        "distance": 3.9076696380323646
       },
       {
         "interaction_type": "saltbridge",
@@ -5289,7 +5319,7 @@
         "res_b_name": "SO4",
         "res_b_num": 1208,
         "res_b_chain": "B",
-        "distance": 4.084386117888462
+        "distance": 4.087278923685047
       },
       {
         "interaction_type": "saltbridge",
@@ -5299,7 +5329,17 @@
         "res_b_name": "ASP",
         "res_b_num": 51,
         "res_b_chain": "B",
-        "distance": 4.411649338840168
+        "distance": 4.401574576217016
+      },
+      {
+        "interaction_type": "saltbridge",
+        "res_a_name": "LYS",
+        "res_a_num": 105,
+        "res_a_chain": "B",
+        "res_b_name": "ASP",
+        "res_b_num": 61,
+        "res_b_chain": "B",
+        "distance": 4.675184942865895
       },
       {
         "interaction_type": "saltbridge",
@@ -5310,16 +5350,6 @@
         "res_b_num": 52,
         "res_b_chain": "B",
         "distance": 4.69886209629523
-      },
-      {
-        "interaction_type": "saltbridge",
-        "res_a_name": "LYS",
-        "res_a_num": 105,
-        "res_a_chain": "B",
-        "res_b_name": "ASP",
-        "res_b_num": 61,
-        "res_b_chain": "B",
-        "distance": 4.593746727889987
       },
       {
         "interaction_type": "saltbridge",
@@ -5339,7 +5369,7 @@
         "res_b_name": "GLU",
         "res_b_num": 163,
         "res_b_chain": "B",
-        "distance": 2.9012988279198173
+        "distance": 2.7177469069065254
       },
       {
         "interaction_type": "saltbridge",
@@ -5349,7 +5379,7 @@
         "res_b_name": "ASP",
         "res_b_num": 165,
         "res_b_chain": "B",
-        "distance": 4.605231867729956
+        "distance": 4.65178186289942
       },
       {
         "interaction_type": "saltbridge",
@@ -5359,7 +5389,7 @@
         "res_b_name": "GLU",
         "res_b_num": 129,
         "res_b_chain": "B",
-        "distance": 4.492989910219399
+        "distance": 4.533187344463054
       },
       {
         "interaction_type": "saltbridge",
@@ -5369,7 +5399,7 @@
         "res_b_name": "GLU",
         "res_b_num": 156,
         "res_b_chain": "B",
-        "distance": 4.412450717382954
+        "distance": 4.299271624356852
       },
       {
         "interaction_type": "saltbridge",
@@ -5379,7 +5409,7 @@
         "res_b_name": "GLU",
         "res_b_num": 177,
         "res_b_chain": "B",
-        "distance": 4.738369925993068
+        "distance": 4.567530240731856
       },
       {
         "interaction_type": "saltbridge",
@@ -5389,7 +5419,7 @@
         "res_b_name": "GLU",
         "res_b_num": 182,
         "res_b_chain": "B",
-        "distance": 4.512738439376054
+        "distance": 4.422719892780912
       }
     ],
     "pistacking": [
@@ -5487,9 +5517,10 @@
         "distance": 2.8239056287347863
       }
     ],
-    "metal": [
+    "metal": [],
+    "metal_possible": [
       {
-        "interaction_type": "metal",
+        "interaction_type": "metal_possible",
         "res_a_name": "MG",
         "res_a_num": 1206,
         "res_a_chain": "A",
@@ -5499,7 +5530,7 @@
         "distance": 2.4309491973301314
       },
       {
-        "interaction_type": "metal",
+        "interaction_type": "metal_possible",
         "res_a_name": "MG",
         "res_a_num": 1206,
         "res_a_chain": "B",
@@ -5509,17 +5540,16 @@
         "distance": 2.422446284234184
       }
     ],
-    "metal_possible": [],
     "water_bridge": [],
     "water_bridge_possible": []
   },
   "metrics": {
     "pdb_id": "2w0s",
-    "total_time": 0.44021642103325576,
-    "load_time": 0.3108316169818863,
-    "analysis_time": 0.12936665501911193,
+    "total_time": 0.5129866930001299,
+    "load_time": 0.40239278900116915,
+    "analysis_time": 0.1105852610016882,
     "num_atoms": 3319,
     "num_residues": 421,
-    "num_interactions": 549
+    "num_interactions": 552
   }
 }

@@ -1,7 +1,7 @@
 {
   "test_case": "1rmd",
   "pdb_file": "1rmd.pdb",
-  "created_at": "2026-10-26T17:57:03.839136",
+  "created_at": "2026-12-03T21:16:32.507940",
   "num_residues": 172,
   "num_atoms": 967,
   "interactions": {
@@ -1009,7 +1009,7 @@
         "res_b_name": "ASP",
         "res_b_num": 35,
         "res_b_chain": "A",
-        "distance": 3.7564814802033983
+        "distance": 3.6149594050279457
       },
       {
         "interaction_type": "saltbridge",
@@ -1019,7 +1019,7 @@
         "res_b_name": "GLU",
         "res_b_num": 98,
         "res_b_chain": "A",
-        "distance": 4.891238314578423
+        "distance": 4.921940013856322
       },
       {
         "interaction_type": "saltbridge",
@@ -1029,7 +1029,7 @@
         "res_b_name": "GLU",
         "res_b_num": 114,
         "res_b_chain": "A",
-        "distance": 3.909140129946171
+        "distance": 3.822812609846313
       }
     ],
     "pistacking": [
@@ -1214,9 +1214,9 @@
   },
   "metrics": {
     "pdb_id": "1rmd",
-    "total_time": 0.30611430294811726,
-    "load_time": 0.032969783060252666,
-    "analysis_time": 0.27313415706157684,
+    "total_time": 0.06265515400082222,
+    "load_time": 0.04624148099901504,
+    "analysis_time": 0.016410112999437843,
     "num_atoms": 967,
     "num_residues": 172,
     "num_interactions": 119

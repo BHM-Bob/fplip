@@ -8,7 +8,6 @@ aligned with original PLIP test cases.
 import unittest
 from pathlib import Path
 
-from fplip.all_atom.atom_properties import AtomProperties
 from fplip.all_atom.interaction_detector import UnifiedInteractionDetector
 from fplip.all_atom.molecule_complex import MoleculeComplex
 
@@ -145,8 +144,7 @@ class AllAtomHydrogenBondTest(unittest.TestCase):
         """
         mol = MoleculeComplex()
         mol.load_pdb(self.test_data_dir + pdb_file)
-        props = AtomProperties(mol.atom_container)
-        detector = UnifiedInteractionDetector(mol.atom_container, props, mol.residues)
+        detector = UnifiedInteractionDetector(mol)
         interactions = detector.detect_all()
         
         # Filter by ligand if binding_site_id is provided
@@ -156,7 +154,7 @@ class AllAtomHydrogenBondTest(unittest.TestCase):
                 interactions, ligand_resname, ligand_chain, ligand_resnum
             )
         
-        return interactions, mol, props
+        return interactions, mol, mol.interaction_sites
 
     def test_4dst_nondeterministic_protonation(self):
         """Test hydrogen bond detection with automatic protonation.

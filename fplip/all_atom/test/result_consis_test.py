@@ -28,7 +28,6 @@ from lazydock.gmx.mda.convert import PDBConverter
 from lazydock.gmx.mda.utils import filter_atoms_by_chains
 from tqdm import tqdm
 
-from fplip.all_atom.atom_properties import AtomProperties
 from fplip.all_atom.interaction_detector import UnifiedInteractionDetector
 from fplip.all_atom.molecule_complex import MoleculeComplex
 from fplip.basic import config
@@ -215,8 +214,7 @@ def process_pdb_detailed(pdbfile: str) -> Tuple[AnalysisResult, PerformanceMetri
     
     # Analyze interactions
     analysis_start = time.perf_counter()
-    props = AtomProperties(mol.atom_container)
-    detector = UnifiedInteractionDetector(mol.atom_container, props, mol.residues)
+    detector = UnifiedInteractionDetector(mol)
     interactions = detector.detect_all()
     analysis_end = time.perf_counter()
     analysis_time = analysis_end - analysis_start

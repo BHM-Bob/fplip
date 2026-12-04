@@ -1,6 +1,6 @@
 """Chemical group / protonation-state classification tests.
 
-Covers the imidazole classifier (``AtomProperties._classify_imidazole``):
+Covers the imidazole chemical group (``chemical_groups/imidazole.py``):
 histidine tautomers with explicit ring hydrogens, the no-hydrogen default,
 metal coordination, and ligand imidazoles built from SMILES.
 """
@@ -10,13 +10,31 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fplip.all_atom.atom_properties import AtomProperties
+from openbabel import pybel
+
 from fplip.all_atom.interaction_detector import UnifiedInteractionDetector
 from fplip.all_atom.molecule_complex import MoleculeComplex
 from fplip.basic import config
-from openbabel import pybel
 
 TEST_DIR = Path(__file__).parent.parent.parent / 'test'
+
+
+def _imidazole_states(mol):
+    """Imidazole group states, flattened into a legacy-shaped dict view."""
+    states = []
+    for group in mol.chemical_groups:
+        if group.kind != 'imidazole':
+            continue
+        state = group.state
+        states.append({
+            'ring': list(group.ring_atoms),
+            'n': list(state['n']),
+            'kind': state['protonation'],
+            'charge': group.charge,
+            'donors': state['donors'],
+            'acceptors': list(state['accepting']),
+        })
+    return states
 
 
 class ImidazoleTestBase(unittest.TestCase):
@@ -44,13 +62,12 @@ class ImidazoleTestBase(unittest.TestCase):
             mol.load_pdb(path)
         finally:
             os.unlink(path)
-        props = AtomProperties(mol.atom_container)
-        return mol, props
+        return mol, _imidazole_states(mol)
 
-    def _single_state(self, props, mol):
-        self.assertEqual(len(props.imidazole_rings), 1,
+    def _single_state(self, states, mol):
+        self.assertEqual(len(states), 1,
                          'expected exactly one imidazole ring')
-        state = props.imidazole_rings[0]
+        state = states[0]
         self.assertEqual(len(state['n']), 2, 'imidazole ring has two nitrogens')
         return state
 
@@ -59,29 +76,30 @@ class LigandImidazoleTest(ImidazoleTestBase):
     """Neutral, N-substituted and cationic imidazoles from SMILES."""
 
     def test_neutral_imidazole_one_donor_one_acceptor(self):
-        mol, props = self._analyse_pdb_text(self._pdb_from_smiles('c1ncc[nH]1'))
-        state = self._single_state(props, mol)
+        mol, states = self._analyse_pdb_text(self._pdb_from_smiles('c1ncc[nH]1'))
+        state = self._single_state(states, mol)
         self.assertEqual(state['charge'], 0)
         self.assertEqual(len(state['donors']), 1, 'one N-H -> one donor')
         self.assertEqual(len(state['acceptors']), 1, 'the other N -> one acceptor')
         self.assertNotEqual(set(state['donors']), set(state['acceptors']))
 
     def test_n_methylimidazole_is_neutral_without_donor(self):
-        mol, props = self._analyse_pdb_text(self._pdb_from_smiles('Cn1ccnc1'))
-        state = self._single_state(props, mol)
+        mol, states = self._analyse_pdb_text(self._pdb_from_smiles('Cn1ccnc1'))
+        state = self._single_state(states, mol)
         self.assertEqual(state['charge'], 0)
         self.assertEqual(state['donors'], {}, 'N-methyl nitrogen cannot donate')
         self.assertEqual(len(state['acceptors']), 1,
                          'only the bare pyridine-like N accepts')
 
     def test_imidazolium_is_positive_with_two_donors(self):
-        mol, props = self._analyse_pdb_text(self._pdb_from_smiles('c1c[nH+]c[nH]1'))
-        state = self._single_state(props, mol)
+        mol, states = self._analyse_pdb_text(self._pdb_from_smiles('c1c[nH+]c[nH]1'))
+        state = self._single_state(states, mol)
         self.assertEqual(state['kind'], 'HIP')
         self.assertEqual(state['charge'], 1)
         self.assertEqual(len(state['donors']), 2, 'both N-H groups donate')
         self.assertEqual(state['acceptors'], [], 'imidazolium has no acceptor')
-        charged = [i for i in state['n'] if props.pos_charged.get(i) == 'imidazolium']
+        positive = mol.interaction_sites.positive_atoms
+        charged = [i for i in state['n'] if positive.get(i) == 'imidazolium']
         self.assertEqual(len(charged), 2, 'charge is delocalised over both N')
 
 
@@ -94,14 +112,14 @@ class HistidineStateTest(ImidazoleTestBase):
         config.NOHYDRO = True
         cls.mol = MoleculeComplex()
         cls.mol.load_pdb(TEST_DIR / 'pdb' / '4gql.pdb')
-        cls.props = AtomProperties(cls.mol.atom_container)
+        cls.states = _imidazole_states(cls.mol)
 
     @classmethod
     def tearDownClass(cls):
         config.NOHYDRO = cls._nohydro_cls
 
     def _state_for(self, resnum):
-        states = [s for s in self.props.imidazole_rings
+        states = [s for s in self.states
                   if self.mol.atom_container[s['n'][0]].resnum == resnum]
         self.assertTrue(states, f'no imidazole state for residue {resnum}')
         state = states[0]
@@ -129,14 +147,13 @@ class HistidineStateTest(ImidazoleTestBase):
         state, _, _ = self._state_for(168)
         ne2 = next(i for i in state['n']
                    if self.mol.atom_container[i].atom_name == 'NE2')
-        self.assertTrue(self.props._is_metal_coordinated(ne2),
+        self.assertTrue(self.mol.topology.metal_coordinated(ne2),
                         'NE2 of His168 should be within Zn coordination distance')
 
     def test_no_ring_hydrogen_defaults_to_protonated(self):
         mol = MoleculeComplex()
         mol.load_pdb(TEST_DIR / 'pdb' / '1rmd.pdb')
-        props = AtomProperties(mol.atom_container)
-        states = [s for s in props.imidazole_rings
+        states = [s for s in _imidazole_states(mol)
                   if mol.atom_container[s['n'][0]].resnum == 108]
         self.assertTrue(states, 'His108 imidazole ring should be classified')
         state = states[0]
@@ -155,8 +172,7 @@ class SaltBridgeProtonationTest(ImidazoleTestBase):
     def test_neutral_his_does_not_form_salt_bridge(self):
         mol = MoleculeComplex()
         mol.load_pdb(TEST_DIR / 'pdb' / '4gql.pdb')
-        props = AtomProperties(mol.atom_container)
-        det = UnifiedInteractionDetector(mol.atom_container, props, mol.residues)
+        det = UnifiedInteractionDetector(mol)
         inter = det.detect_all()
         neutral_saltbridges = [
             i for i in inter['saltbridge']
@@ -169,8 +185,7 @@ class SaltBridgeProtonationTest(ImidazoleTestBase):
     def test_no_hydrogen_his_keeps_salt_bridge(self):
         mol = MoleculeComplex()
         mol.load_pdb(TEST_DIR / 'pdb' / '1rmd.pdb')
-        props = AtomProperties(mol.atom_container)
-        det = UnifiedInteractionDetector(mol.atom_container, props, mol.residues)
+        det = UnifiedInteractionDetector(mol)
         inter = det.detect_all()
         his_saltbridges = [i for i in inter['saltbridge'] if i.res_a_num == 108]
         self.assertTrue(his_saltbridges,

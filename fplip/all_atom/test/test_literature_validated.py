@@ -8,7 +8,6 @@ based on published protein-ligand interaction data.
 import unittest
 from pathlib import Path
 
-from fplip.all_atom.atom_properties import AtomProperties
 from fplip.all_atom.interaction_detector import UnifiedInteractionDetector
 from fplip.all_atom.molecule_complex import MoleculeComplex
 from fplip.basic import config
@@ -31,10 +30,9 @@ class AllAtomLiteratureValidatedTest(unittest.TestCase):
         """Helper method to analyze a PDB file."""
         mol = MoleculeComplex()
         mol.load_pdb(self.test_data_dir + pdb_file)
-        props = AtomProperties(mol.atom_container)
-        detector = UnifiedInteractionDetector(mol.atom_container, props, mol.residues)
+        detector = UnifiedInteractionDetector(mol)
         interactions = detector.detect_all()
-        return interactions, mol, props
+        return interactions, mol, mol.interaction_sites
 
     def test_1eve(self):
         """Binding of anti-Alzheimer drug E2020 to acetylcholinesterase from Torpedo californica (1eve)

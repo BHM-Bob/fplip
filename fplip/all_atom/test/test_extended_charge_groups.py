@@ -10,6 +10,10 @@ These tests cover:
 - Thiolate detection (deprotonated thiol)
 - Pyridinium detection (protonated pyridine with +1 charge)
 - Anilinium detection (protonated aniline with +1 charge)
+
+The charge views come from ``MoleculeComplex.interaction_sites``:
+``negative_atoms`` / ``positive_atoms`` map an atom index to the kind of the
+charge group that owns it.
 """
 
 import os
@@ -19,11 +23,10 @@ from pathlib import Path
 
 from openbabel import pybel
 
-from fplip.all_atom.atom_properties import AtomProperties
-from fplip.all_atom.interaction_detector import UnifiedInteractionDetector
 from fplip.all_atom.molecule_complex import MoleculeComplex
 
 TEST_DIR = Path(__file__).parent.parent.parent / 'test'
+
 
 class AllAtomExtendedChargeGroupTest(unittest.TestCase):
     """Test extended charge group detection in all-atom module."""
@@ -32,14 +35,11 @@ class AllAtomExtendedChargeGroupTest(unittest.TestCase):
         """Set up test fixtures."""
         self.test_data_dir = str(TEST_DIR / 'pdb') + '/'
 
-    def _analyze_complex(self, pdb_file: str):
-        """Helper method to analyze a PDB file."""
-        mol = MoleculeComplex()
-        mol.load_pdb(self.test_data_dir + pdb_file)
-        props = AtomProperties(mol.atom_container)
-        detector = UnifiedInteractionDetector(mol.atom_container, props, mol.residues)
-        interactions = detector.detect_all()
-        return interactions, mol, props
+    @staticmethod
+    def _charged_atoms(mol, kind_map):
+        """Atoms covered by ``kind_map`` (atom index -> charge-group kind)."""
+        return ([mol.atom_container[idx] for idx in kind_map],
+                dict(kind_map))
 
     def _create_test_molecule(self, smiles: str, resname: str = 'LIG') -> str:
         """Create a test PDB file from SMILES string.
@@ -86,23 +86,24 @@ class AllAtomExtendedChargeGroupTest(unittest.TestCase):
         try:
             mol = MoleculeComplex()
             mol.load_pdb(temp_pdb)
-            props = AtomProperties(mol.atom_container)
-            
+
             # Should identify sulfate atoms
-            neg_charged = props.get_neg_charged()
+            neg_charged, charge_kinds = self._charged_atoms(
+                mol, mol.interaction_sites.negative_atoms)
             sulfate_atoms = [atom for atom in neg_charged 
                            if atom.resname == 'SO4']
             
-            # Should have S and 4 O atoms as negatively charged
+            # The anionic charge sits on the four terminal oxygens; sulfur is
+            # strongly delta-positive and is not a charge-bearing atom
             s_atoms = [a for a in sulfate_atoms if a.atomic_num == 16]
             o_atoms = [a for a in sulfate_atoms if a.atomic_num == 8]
-            
-            self.assertEqual(len(s_atoms), 1, "Should identify 1 S atom in sulfate")
+
             self.assertEqual(len(o_atoms), 4, "Should identify 4 O atoms in sulfate")
+            self.assertEqual(s_atoms, [], "Sulfur should not be a charge atom")
             
             # Check charge type
             for atom in sulfate_atoms:
-                self.assertEqual(props.neg_charged[atom.idx], 'sulfate',
+                self.assertEqual(charge_kinds[atom.idx], 'sulfate',
                                f"Atom {atom.atom_name} should be typed as 'sulfate'")
         finally:
             os.unlink(temp_pdb)
@@ -119,23 +120,23 @@ class AllAtomExtendedChargeGroupTest(unittest.TestCase):
         try:
             mol = MoleculeComplex()
             mol.load_pdb(temp_pdb)
-            props = AtomProperties(mol.atom_container)
-            
+
             # Should identify sulfonate atoms
-            neg_charged = props.get_neg_charged()
+            neg_charged, charge_kinds = self._charged_atoms(
+                mol, mol.interaction_sites.negative_atoms)
             sulfonate_atoms = [atom for atom in neg_charged 
                              if atom.resname == 'MES']
             
-            # Should have S and 3 O atoms as negatively charged
+            # Only the three terminal oxygens carry the charge
             s_atoms = [a for a in sulfonate_atoms if a.atomic_num == 16]
             o_atoms = [a for a in sulfonate_atoms if a.atomic_num == 8]
-            
-            self.assertEqual(len(s_atoms), 1, "Should identify 1 S atom in sulfonate")
+
             self.assertEqual(len(o_atoms), 3, "Should identify 3 O atoms in sulfonate")
+            self.assertEqual(s_atoms, [], "Sulfur should not be a charge atom")
             
             # Check charge type
             for atom in sulfonate_atoms:
-                self.assertEqual(props.neg_charged[atom.idx], 'sulfonate',
+                self.assertEqual(charge_kinds[atom.idx], 'sulfonate',
                                f"Atom {atom.atom_name} should be typed as 'sulfonate'")
         finally:
             os.unlink(temp_pdb)
@@ -153,10 +154,10 @@ class AllAtomExtendedChargeGroupTest(unittest.TestCase):
         try:
             mol = MoleculeComplex()
             mol.load_pdb(temp_pdb)
-            props = AtomProperties(mol.atom_container)
-            
+
             # Should identify phenolate oxygen
-            neg_charged = props.get_neg_charged()
+            neg_charged, charge_kinds = self._charged_atoms(
+                mol, mol.interaction_sites.negative_atoms)
             phenolate_atoms = [atom for atom in neg_charged 
                              if atom.resname == 'PHL']
             
@@ -167,7 +168,7 @@ class AllAtomExtendedChargeGroupTest(unittest.TestCase):
             
             # Check charge type
             for atom in o_atoms:
-                self.assertEqual(props.neg_charged[atom.idx], 'phenolate',
+                self.assertEqual(charge_kinds[atom.idx], 'phenolate',
                                f"Oxygen should be typed as 'phenolate'")
         finally:
             os.unlink(temp_pdb)
@@ -184,10 +185,10 @@ class AllAtomExtendedChargeGroupTest(unittest.TestCase):
         try:
             mol = MoleculeComplex()
             mol.load_pdb(temp_pdb)
-            props = AtomProperties(mol.atom_container)
-            
+
             # Should NOT identify phenol oxygen as negatively charged
-            neg_charged = props.get_neg_charged()
+            neg_charged = [mol.atom_container[idx]
+                           for idx in mol.interaction_sites.negative_atoms]
             phenolate_atoms = [atom for atom in neg_charged 
                              if atom.resname == 'PHL']
             
@@ -210,10 +211,10 @@ class AllAtomExtendedChargeGroupTest(unittest.TestCase):
         try:
             mol = MoleculeComplex()
             mol.load_pdb(temp_pdb)
-            props = AtomProperties(mol.atom_container)
-            
+
             # Should identify thiolate sulfur
-            neg_charged = props.get_neg_charged()
+            neg_charged, charge_kinds = self._charged_atoms(
+                mol, mol.interaction_sites.negative_atoms)
             thiolate_atoms = [atom for atom in neg_charged 
                             if atom.resname == 'MET']
             
@@ -224,7 +225,7 @@ class AllAtomExtendedChargeGroupTest(unittest.TestCase):
             
             # Check charge type
             for atom in s_atoms:
-                self.assertEqual(props.neg_charged[atom.idx], 'thiolate',
+                self.assertEqual(charge_kinds[atom.idx], 'thiolate',
                                f"Sulfur should be typed as 'thiolate'")
         finally:
             os.unlink(temp_pdb)
@@ -242,10 +243,10 @@ class AllAtomExtendedChargeGroupTest(unittest.TestCase):
         try:
             mol = MoleculeComplex()
             mol.load_pdb(temp_pdb)
-            props = AtomProperties(mol.atom_container)
-            
+
             # Should identify pyridinium nitrogen
-            pos_charged = props.get_pos_charged()
+            pos_charged, charge_kinds = self._charged_atoms(
+                mol, mol.interaction_sites.positive_atoms)
             pyridinium_atoms = [atom for atom in pos_charged 
                               if atom.resname == 'PYH']
             
@@ -256,7 +257,7 @@ class AllAtomExtendedChargeGroupTest(unittest.TestCase):
             
             # Check charge type
             for atom in n_atoms:
-                self.assertEqual(props.pos_charged[atom.idx], 'pyridinium',
+                self.assertEqual(charge_kinds[atom.idx], 'pyridinium',
                                f"Nitrogen should be typed as 'pyridinium'")
         finally:
             os.unlink(temp_pdb)
@@ -273,10 +274,10 @@ class AllAtomExtendedChargeGroupTest(unittest.TestCase):
         try:
             mol = MoleculeComplex()
             mol.load_pdb(temp_pdb)
-            props = AtomProperties(mol.atom_container)
-            
+
             # Should NOT identify pyridine nitrogen as positively charged
-            pos_charged = props.get_pos_charged()
+            pos_charged = [mol.atom_container[idx]
+                           for idx in mol.interaction_sites.positive_atoms]
             pyridinium_atoms = [atom for atom in pos_charged 
                               if atom.resname == 'PYR']
             
@@ -299,10 +300,10 @@ class AllAtomExtendedChargeGroupTest(unittest.TestCase):
         try:
             mol = MoleculeComplex()
             mol.load_pdb(temp_pdb)
-            props = AtomProperties(mol.atom_container)
-            
+
             # Should identify anilinium nitrogen
-            pos_charged = props.get_pos_charged()
+            pos_charged, charge_kinds = self._charged_atoms(
+                mol, mol.interaction_sites.positive_atoms)
             anilinium_atoms = [atom for atom in pos_charged 
                              if atom.resname == 'ANH']
             
@@ -313,7 +314,7 @@ class AllAtomExtendedChargeGroupTest(unittest.TestCase):
             
             # Check charge type
             for atom in n_atoms:
-                self.assertEqual(props.pos_charged[atom.idx], 'anilinium',
+                self.assertEqual(charge_kinds[atom.idx], 'anilinium',
                                f"Nitrogen should be typed as 'anilinium'")
         finally:
             os.unlink(temp_pdb)
@@ -330,10 +331,10 @@ class AllAtomExtendedChargeGroupTest(unittest.TestCase):
         try:
             mol = MoleculeComplex()
             mol.load_pdb(temp_pdb)
-            props = AtomProperties(mol.atom_container)
-            
+
             # Should NOT identify aniline nitrogen as positively charged
-            pos_charged = props.get_pos_charged()
+            pos_charged = [mol.atom_container[idx]
+                           for idx in mol.interaction_sites.positive_atoms]
             anilinium_atoms = [atom for atom in pos_charged 
                              if atom.resname == 'ANL']
             
@@ -341,6 +342,80 @@ class AllAtomExtendedChargeGroupTest(unittest.TestCase):
                            "Neutral aniline should NOT be detected as anilinium")
         finally:
             os.unlink(temp_pdb)
+
+    def test_nitro_and_n_oxide_are_not_cations(self):
+        """Nitro and pyridine N-oxide carry a formal N+ that is internally
+        compensated by the attached oxygen, so neither is a cation centre."""
+        for smiles, resname in (('[O-][N+](=O)c1ccccc1', 'NIT'),
+                                ('[O-][n+]1ccccc1', 'NOP')):
+            temp_pdb = self._create_test_molecule(smiles, resname)
+            try:
+                mol = MoleculeComplex()
+                mol.load_pdb(temp_pdb)
+                self.assertEqual(mol.interaction_sites.positive_atoms, {},
+                                 f'{resname} must not be reported as a cation')
+            finally:
+                os.unlink(temp_pdb)
+
+    def test_amine_oxide_keeps_cationic_nitrogen(self):
+        """Trimethylamine N-oxide: the N+-O- centre is still a cation site."""
+        temp_pdb = self._create_test_molecule('C[N+](C)(C)[O-]', 'TMO')
+        try:
+            mol = MoleculeComplex()
+            mol.load_pdb(temp_pdb)
+            kinds = set(mol.interaction_sites.positive_atoms.values())
+            self.assertEqual(kinds, {'ammonium'},
+                             'TMAO nitrogen should stay a cation')
+        finally:
+            os.unlink(temp_pdb)
+
+    def test_uracil_carbonyl_is_not_phenolate(self):
+        """Lactam C=O on an aromatic ring is a carbonyl, not a phenolate."""
+        temp_pdb = self._create_test_molecule('O=c1cc[nH]c(=O)[nH]1', 'URI')
+        try:
+            mol = MoleculeComplex()
+            mol.load_pdb(temp_pdb)
+            self.assertEqual(mol.interaction_sites.negative_atoms, {},
+                             'uracil carbonyl oxygens must not be phenolates')
+        finally:
+            os.unlink(temp_pdb)
+
+    def test_aminopyrimidine_is_not_guanidinium(self):
+        """A ring carbon with three N (2-aminopyrimidine) is not a guanidinium,
+        while an exocyclic C(N)(N)(N) (guanidine) still is."""
+        for smiles, resname, expected in (
+                ('Nc1ncccn1', 'PMA', False),
+                ('NC(=N)N', 'GUD', True),
+        ):
+            temp_pdb = self._create_test_molecule(smiles, resname)
+            try:
+                mol = MoleculeComplex()
+                mol.load_pdb(temp_pdb)
+                kinds = {g.kind for g in mol.chemical_groups}
+                self.assertEqual('guanidinium' in kinds, expected,
+                                 f'{resname} guanidinium={expected}')
+            finally:
+                os.unlink(temp_pdb)
+
+    def test_metal_bound_carboxylate_stays_carboxylate(self):
+        """A metal-coordinated carboxylate oxygen is still a carboxylate: the
+        metal bond comes from a CONECT record, not from an ester linkage."""
+        mol = MoleculeComplex()
+        mol.load_pdb(self.test_data_dir + '2w0s.pdb')
+        for res_key in (('ASP', 'A', 13), ('GLU', 'A', 145)):
+            kinds = {g.kind for g in mol.chemical_groups
+                     if g.residue_key == res_key}
+            self.assertIn('carboxylate', kinds,
+                          f'{res_key} should stay a carboxylate')
+
+    def test_metal_bound_cysteine_is_not_thiolate(self):
+        """Zn-bound Cys sulfur is reported as a metal interaction, so it must
+        not additionally become a free thiolate charge group."""
+        mol = MoleculeComplex()
+        mol.load_pdb(self.test_data_dir + '1rmd.pdb')
+        thiolates = [g for g in mol.chemical_groups if g.kind == 'thiolate']
+        self.assertEqual(thiolates, [],
+                         'metal-coordinated sulfur is not a free thiolate')
 
     def test_saltbridge_with_extended_charge_groups(self):
         """Test salt bridge formation between extended charge groups.
@@ -356,10 +431,10 @@ class AllAtomExtendedChargeGroupTest(unittest.TestCase):
         try:
             mol = MoleculeComplex()
             mol.load_pdb(temp_pdb_sulfate)
-            props = AtomProperties(mol.atom_container)
-            
+
             # Verify sulfate is detected
-            neg_charged = props.get_neg_charged()
+            neg_charged = [mol.atom_container[idx]
+                           for idx in mol.interaction_sites.negative_atoms]
             sulfate_atoms = [atom for atom in neg_charged 
                            if atom.resname == 'SO4']
             
@@ -377,15 +452,15 @@ class AllAtomExtendedChargeGroupTest(unittest.TestCase):
         # Check 1bma.pdb which contains SO4
         mol = MoleculeComplex()
         mol.load_pdb(self.test_data_dir + '1bma.pdb')
-        props = AtomProperties(mol.atom_container)
-        
+
         # Find SO4 atoms
         so4_atoms = [atom for atom in mol.atom_container 
                     if atom.resname == 'SO4']
         
         if len(so4_atoms) > 0:
             # Check if any are detected as negatively charged
-            neg_charged = props.get_neg_charged()
+            neg_charged = [mol.atom_container[idx]
+                           for idx in mol.interaction_sites.negative_atoms]
             so4_neg = [atom for atom in neg_charged 
                       if atom.resname == 'SO4']
             

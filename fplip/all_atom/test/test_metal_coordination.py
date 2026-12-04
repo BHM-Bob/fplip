@@ -8,7 +8,6 @@ based on literature-validated metal binding sites.
 import unittest
 from pathlib import Path
 
-from fplip.all_atom.atom_properties import AtomProperties
 from fplip.all_atom.interaction_detector import UnifiedInteractionDetector
 from fplip.all_atom.molecule_complex import MoleculeComplex
 
@@ -25,10 +24,9 @@ class AllAtomMetalCoordinationTest(unittest.TestCase):
         """Helper method to analyze a PDB file."""
         mol = MoleculeComplex()
         mol.load_pdb(self.test_data_dir + pdb_file)
-        props = AtomProperties(mol.atom_container)
-        detector = UnifiedInteractionDetector(mol.atom_container, props, mol.residues)
+        detector = UnifiedInteractionDetector(mol)
         interactions = detector.detect_all()
-        return interactions, mol, props
+        return interactions, mol, mol.interaction_sites
 
     def test_1rmd_zinc_coordination(self):
         """Test zinc binding sites in RAG1 dimerization domain (1rmd).
@@ -183,10 +181,10 @@ class AllAtomMetalCoordinationTest(unittest.TestCase):
         for pdb_file, expected in zip(pdb_files, expected_metals):
             mol = MoleculeComplex()
             mol.load_pdb(self.test_data_dir + pdb_file)
-            props = AtomProperties(mol.atom_container)
 
             # Should identify metal ions
-            metals = props.get_metals()
+            metals = [mol.atom_container[idx]
+                      for idx in sorted(mol.interaction_sites.metal_atoms)]
             self.assertTrue(len(metals) > 0,
                            f"Should identify metal ions in {pdb_file}")
 
