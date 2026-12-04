@@ -17,12 +17,18 @@ def detect(carbon: AtomInfo, topol: Topology) -> Optional[ChemicalGroup]:
     if topol.z(carbon.idx) != 6:
         return None
     c_idx = carbon.idx
-    n_neighbors = [n for n in topol.heavy_neighbors(c_idx) if topol.z(n) == 7]
+    # A guanidinium carbon is exocyclic; the same C(N)(N)(N) pattern inside a
+    # ring is a 2-aminopyrimidine / 2-aminopteridine, which is not a guanidinium.
+    if c_idx in topol.ring_atoms:
+        return None
+    n_neighbors = [n for n in topol.heavy_neighbors(c_idx, exclude_metals=True)
+                   if topol.z(n) == 7]
     if len(n_neighbors) != 3:
         return None
     # Require at least one terminal nitrogen (only bonded to this carbon), which
     # distinguishes guanidinium/amidinium from a plain tertiary amine.
-    has_terminal_n = any(len(topol.heavy_neighbors(n)) == 1 for n in n_neighbors)
+    has_terminal_n = any(
+        len(topol.heavy_neighbors(n, exclude_metals=True)) == 1 for n in n_neighbors)
     if not has_terminal_n:
         return None
 

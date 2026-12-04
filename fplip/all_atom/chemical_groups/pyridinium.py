@@ -23,6 +23,9 @@ def detect(atom: AtomInfo, topol: Topology) -> Optional[ChemicalGroup]:
         return None
     if topol.formal_charge(atom.idx) <= 0:
         return None
+    # Pyridine N-oxide is internally charge compensated (N+ / O-), not a cation.
+    if any(topol.z(n) == 8 for n in topol.neighbor_indices(atom.idx)):
+        return None
 
     return ChemicalGroup(
         kind='pyridinium',

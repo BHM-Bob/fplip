@@ -63,6 +63,7 @@ class Topology:
         self.rings: List[Ring] = []
         self.sssr_rings: List[Ring] = []
         self.ring_system: Dict[int, int] = {}
+        self.ring_atoms: Set[int] = set()
         self._build_rings()
 
     # ------------------------------------------------------------------ graph
@@ -99,8 +100,16 @@ class Topology:
     def neighbor_indices(self, idx: int) -> Set[int]:
         return self.neighbors.get(idx, set())
 
-    def heavy_neighbors(self, idx: int) -> List[int]:
-        return sorted(n for n in self.neighbor_indices(idx) if self.z(n) != 1)
+    def heavy_neighbors(self, idx: int, exclude_metals: bool = False) -> List[int]:
+        """Heavy (non-hydrogen) neighbours.
+
+        ``exclude_metals`` drops metal ions.  Metal-ligand contacts are bonds in
+        the OpenBabel graph (CONECT records / distance perception), but they are
+        coordination bonds, so chemistry rules that ask "is this atom terminal"
+        must ignore them.
+        """
+        return sorted(n for n in self.neighbor_indices(idx)
+                      if self.z(n) != 1 and not (exclude_metals and n in self.metals))
 
     def explicit_h(self, idx: int) -> List[int]:
         return sorted(n for n in self.neighbor_indices(idx) if self.z(n) == 1)
@@ -202,6 +211,7 @@ class Topology:
             ))
         self.sssr_rings = list(rings)
         self.rings = rings
+        self.ring_atoms = {atom_idx for ring in rings for atom_idx in ring.atoms}
         self._build_ring_systems(self.sssr_rings)
 
         if config.DETECT_FUSED_RINGS:

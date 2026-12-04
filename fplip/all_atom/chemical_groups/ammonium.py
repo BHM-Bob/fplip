@@ -45,6 +45,12 @@ def detect(atom: AtomInfo, topol: Topology) -> Optional[ChemicalGroup]:
     idx = atom.idx
     if atom.is_aromatic or _is_amide_nitrogen(topol, idx):
         return None
+    # Nitro / nitrate (>=2 O) and aromatic N-oxides are internally charge
+    # compensated: the formal +1 on N is not a cation centre.  An amine oxide
+    # (one O, e.g. trimethylamine N-oxide) keeps its cationic nitrogen.
+    o_neighbors = [n for n in topol.neighbor_indices(idx) if topol.z(n) == 8]
+    if o_neighbors and (len(o_neighbors) >= 2 or atom.is_aromatic):
+        return None
 
     heavy = topol.heavy_neighbors(idx)
     hydrogens = topol.explicit_h(idx)

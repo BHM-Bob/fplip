@@ -25,6 +25,9 @@ def detect(atom: AtomInfo, topol: Topology) -> Optional[ChemicalGroup]:
     if topol.z(atom.idx) != 16:
         return None
     s_idx = atom.idx
+    # Metal bonds are deliberately *not* skipped here: a metal-coordinated
+    # sulfur is already reported as a metal interaction, so calling it a free
+    # thiolate as well would double-count it as a salt-bridge partner.
     heavy = topol.heavy_neighbors(s_idx)
     if len(heavy) != 1 or topol.z(heavy[0]) != 6:
         return None

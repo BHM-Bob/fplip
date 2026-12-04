@@ -25,7 +25,7 @@ def detect(atom: AtomInfo, topol: Topology) -> Optional[ChemicalGroup]:
     if topol.z(atom.idx) != 8:
         return None
     o_idx = atom.idx
-    heavy = topol.heavy_neighbors(o_idx)
+    heavy = topol.heavy_neighbors(o_idx, exclude_metals=True)
     if len(heavy) != 1:
         return None
     c_idx = heavy[0]
@@ -33,6 +33,11 @@ def detect(atom: AtomInfo, topol: Topology) -> Optional[ChemicalGroup]:
     if carbon.atomic_num != 6 or not carbon.is_aromatic:
         return None
     if topol.explicit_h(o_idx):
+        return None
+    # Only a single-bonded Ar-O(-) is a phenolate.  An aromatic ring carbon can
+    # also carry a carbonyl oxygen (uracil/lactam, pyridone, ...), which has
+    # bond order 2 and no charge.
+    if topol.bond_order(o_idx, c_idx) != 1:
         return None
 
     return ChemicalGroup(

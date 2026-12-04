@@ -27,9 +27,10 @@ def detect(carbon: AtomInfo, topol: Topology) -> Optional[ChemicalGroup]:
         return None
     # Both oxygens must be terminal (bonded to this carbon only, H excluded).
     # This rejects esters and amides, which also have a carbon with two oxygens.
+    # Metal ions are skipped: a metal-coordinated carboxylate oxygen is still a
+    # carboxylate, and the metal bond comes from CONECT records / OB perception.
     for o_idx in o_neighbors:
-        heavy = [n for n in topol.heavy_neighbors(o_idx) if topol.z(n) != 1]
-        if heavy != [c_idx]:
+        if topol.heavy_neighbors(o_idx, exclude_metals=True) != [c_idx]:
             return None
 
     resname = topol.atom(c_idx).resname.upper()

@@ -32,7 +32,8 @@ def detect(atom: AtomInfo, topol: Topology) -> Optional[ChemicalGroup]:
     terminal = []
     ester = []
     for o_idx in oxygens:
-        heavy = [n for n in topol.heavy_neighbors(o_idx) if topol.z(n) != 1]
+        # Metal bonds are coordination bonds, not ester bonds.
+        heavy = topol.heavy_neighbors(o_idx, exclude_metals=True)
         if heavy == [p_idx]:
             terminal.append(o_idx)
         else:

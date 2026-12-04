@@ -26,7 +26,7 @@ def detect(atom: AtomInfo, topol: Topology) -> Optional[ChemicalGroup]:
     if topol.formal_charge(n_idx) <= 0:
         return None
 
-    heavy = topol.heavy_neighbors(n_idx)
+    heavy = topol.heavy_neighbors(n_idx, exclude_metals=True)
     if len(heavy) != 1:
         return None
     carbon = topol.atom(heavy[0])
