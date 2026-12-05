@@ -109,15 +109,14 @@ interactions = mol.interaction_sets[ligand_id].all_itypes
 ### All-Atom Mode (Full-Atom Interaction Detection)
 
 ```python
-from fplip.all_atom import MoleculeComplex, AtomProperties, UnifiedInteractionDetector
+from fplip.all_atom import MoleculeComplex, UnifiedInteractionDetector
 
 # Load molecule
 mol = MoleculeComplex()
 mol.load_pdb('structure.pdb')
 
 # Detect all interactions
-props = AtomProperties(mol.atom_container)
-detector = UnifiedInteractionDetector(mol.atom_container, props, mol.residues)
+detector = UnifiedInteractionDetector(mol)
 interactions = detector.detect_all(verbose=True)
 
 # Output includes:
@@ -134,7 +133,7 @@ interactions = detector.detect_all(verbose=True)
 ```python
 from fplip.all_atom import _analyze_complex
 
-interactions, mol, props = _analyze_complex('structure.pdb')
+interactions, mol = _analyze_complex('structure.pdb')
 ```
 
 ### MD Trajectory Analysis

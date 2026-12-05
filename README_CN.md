@@ -107,20 +107,19 @@ interactions = mol.interaction_sets[ligand_id].all_itypes
 ### All-Atom模式（全原子相互作用检测）
 
 ```python
-from fplip.all_atom import MoleculeComplex, AtomProperties, UnifiedInteractionDetector
+from fplip.all_atom import MoleculeComplex, UnifiedInteractionDetector
 
 # 加载分子
 mol = MoleculeComplex()
 mol.load_pdb('structure.pdb')
 
 # 检测所有相互作用
-props = AtomProperties(mol.atom_container)
-detector = UnifiedInteractionDetector(mol.atom_container, props, mol.residues)
+detector = UnifiedInteractionDetector(mol)
 interactions = detector.detect_all(verbose=True)
 
 # 输出包含：
 # - 'hbond': 确认的氢键
-# - 'hbond_possible': 被过滤的氢键（同一供体的较弱氢键、涉及盐桥的氢键）
+# - 'hbond_possible': 被过滤的氢键（同一受体的超额弱氢键，同一供体的弱氢键）
 # - 'hbond_heavy_atom': 无显式氢时的重原子氢键
 # - 'hydrophobic', 'saltbridge', 'pistacking', 'pication', 'halogen', 'metal'
 # - 'water_bridge': 基于氢键的严格水桥
@@ -132,7 +131,7 @@ interactions = detector.detect_all(verbose=True)
 ```python
 from fplip.all_atom import _analyze_complex
 
-interactions, mol, props = _analyze_complex('structure.pdb')
+interactions, mol = _analyze_complex('structure.pdb')
 ```
 
 ### 分子动力学轨迹分析
