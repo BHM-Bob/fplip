@@ -652,106 +652,6 @@ class UnifiedInteractionDetector:
                 objs={'donor': donor, 'h_atom': h_atom, 'acceptor': hba}
             )
             self.interactions['hbond'].append(interaction)
-    
-    def _detect_hbonds_case2_vectorized(self, residue: Residue, all_hbd: List):
-        """Case 2: Residue is acceptor, other is donor (vectorized with sparse angle calculation)"""
-        # Use cached global donor-hydrogen pairs (pre-computed in _precompute_cached_data)
-        donor_h_pairs = self._all_hbd_pairs
-
-        if not donor_h_pairs or not residue.hbond_acceptors:
-            return
-
-        # Use cached global donor/hydrogen coordinates (pre-computed)
-        don_coords = self._all_hbd_don_coords  # [n_pairs, 3]
-        h_coords = self._all_hbd_h_coords      # [n_pairs, 3]
-        # Extract residue-specific acceptor coordinates
-        acc_coords = self.atom_container.get_atom_coords_array_from_atoms(residue.hbond_acceptors)  # [n_acc, 3]
-
-        # Vectorized distance calculation using cdist
-        # dist_ad[i, j] = distance between donor i and acceptor j
-        dist_ad_matrix = cdist(don_coords, acc_coords)  # [n_pairs, n_acc]
-
-        # dist_ah[i, j] = distance between hydrogen i and acceptor j
-        dist_ah_matrix = cdist(h_coords, acc_coords)  # [n_pairs, n_acc]
-
-        # Filter by distance criteria
-        dist_mask = (dist_ad_matrix > config.MIN_DIST) & (dist_ad_matrix < config.HBOND_DIST_MAX)
-
-        # Get indices of pairs that passed distance filter
-        pair_indices, acc_indices = np.where(dist_mask)
-
-        if len(pair_indices) == 0:
-            return
-
-        # Sparse angle calculation: only for pairs that passed distance filter
-        # Vector from H to D: don_coords - h_coords
-        vec_hd = don_coords - h_coords  # [n_pairs, 3]
-
-        # Extract only the vectors needed for angle calculation
-        vec_hd_sparse = vec_hd[pair_indices]  # [N, 3]
-        vec_ha_sparse = acc_coords[acc_indices] - h_coords[pair_indices]  # [N, 3]
-
-        # Compute angles using dot product (only for sparse pairs)
-        norm_hd_sparse = np.linalg.norm(vec_hd_sparse, axis=1)  # [N]
-        norm_ha_sparse = np.linalg.norm(vec_ha_sparse, axis=1)  # [N]
-
-        # Avoid division by zero
-        norm_hd_safe = np.where(norm_hd_sparse == 0, 1, norm_hd_sparse)
-        norm_ha_safe = np.where(norm_ha_sparse == 0, 1, norm_ha_sparse)
-
-        # Dot product
-        dot_product_sparse = np.sum(vec_ha_sparse * vec_hd_sparse, axis=1)  # [N]
-
-        cos_angle_sparse = dot_product_sparse / (norm_hd_safe * norm_ha_safe)
-        cos_angle_sparse = np.clip(cos_angle_sparse, -1.0, 1.0)
-        angle_sparse = np.degrees(np.arccos(cos_angle_sparse))  # [N]
-
-        # Filter by angle criteria
-        angle_mask_sparse = angle_sparse > config.HBOND_DON_ANGLE_MIN
-
-        # Get final valid indices
-        valid_pair_indices = pair_indices[angle_mask_sparse]
-        valid_acc_indices = acc_indices[angle_mask_sparse]
-        valid_angles = angle_sparse[angle_mask_sparse]
-
-        # Process only valid pairs
-        for i, (pair_idx, acc_idx) in enumerate(zip(valid_pair_indices, valid_acc_indices)):
-            donor, h_atom = donor_h_pairs[pair_idx]
-            acc = residue.hbond_acceptors[acc_idx]
-
-            # Skip if same residue (unless it's a ligand)
-            if self._should_skip_interaction(residue, acc, donor):
-                continue
-
-            dist_ad = dist_ad_matrix[pair_idx, acc_idx]
-            dist_ah = dist_ah_matrix[pair_idx, acc_idx]
-            angle = valid_angles[i]
-
-            interaction = Interaction(
-                type='hbond',
-                res_a_name=acc.resname,
-                res_a_chain=acc.chain,
-                res_a_num=acc.resnum,
-                res_b_name=donor.resname,
-                res_b_chain=donor.chain,
-                res_b_num=donor.resnum,
-                atom_a_name=acc.atom_name,
-                atom_a_idx=acc.idx,
-                atom_b_name=donor.atom_name,
-                atom_b_idx=donor.idx,
-                distance=dist_ad,
-                angle=angle,
-                details={
-                    'h_atom': h_atom.atom_name,
-                    'h_idx': h_atom.idx,
-                    'dist_ah': dist_ah,
-                    'type': 'strong' if dist_ad < 3.2 and angle > 140 else 'weak',
-                    'donor_idx': donor.idx,
-                    'acceptor_idx': acc.idx
-                },
-                objs={'donor': donor, 'h_atom': h_atom, 'acceptor': acc}
-            )
-            self.interactions['hbond'].append(interaction)
 
     def _detect_saltbridges(self, residue: Residue):
         """Detect salt bridges between charged residues using vectorized distance calculation.
@@ -1020,57 +920,6 @@ class UnifiedInteractionDetector:
                         details={'ring_center': ring['center'], 'offset': float(offset), 'strength': strength}
                     )
                     self.interactions['pication'].append(interaction)
-        
-        # Case 2 is redundant with Case 1
-        # # Case 2: Residue has positive charge, other has ring
-        # if residue.pos_charged:
-        #     if residue.pos_charged and aromatic_rings:
-        #         res_pos_coords = np.array([p.coords for p in residue.pos_charged])
-                
-        #         # Vectorized distance calculation using cdist
-        #         dist_matrix = cdist(res_pos_coords, ring_centers)
-                
-        #         # Filter by distance
-        #         valid_dist_mask = dist_matrix < config.PICATION_DIST_MAX
-        #         valid_indices = np.argwhere(valid_dist_mask)
-                
-        #         for i, j in valid_indices:
-        #             pos_atom = residue.pos_charged[i]
-        #             ring = aromatic_rings[j]
-                    
-        #             # Skip if same residue
-        #             atom_b = self.atom_container[ring['indices'][0]]
-        #             if self._should_skip_interaction(residue, pos_atom, atom_b):
-        #                 continue
-                    
-        #             distance = float(dist_matrix[i, j])
-                    
-        #             # Calculate offset: projection of charge onto ring plane to ring center
-        #             vec = pos_atom.coords - ring['center']
-        #             proj_dist = np.dot(vec, ring['normal'])
-        #             proj = pos_atom.coords - proj_dist * ring['normal']
-        #             offset = np.linalg.norm(proj - ring['center'])
-                    
-        #             if offset >= config.PISTACK_OFFSET_MAX:
-        #                 continue
-                    
-        #             interaction = Interaction(
-        #                 type='pication',
-        #                 res_a_name=pos_atom.resname,
-        #                 res_a_chain=pos_atom.chain,
-        #                 res_a_num=pos_atom.resnum,
-        #                 res_b_name=atom_b.resname,
-        #                 res_b_chain=atom_b.chain,
-        #                 res_b_num=atom_b.resnum,
-        #                 atom_a_name=pos_atom.atom_name,
-        #                 atom_a_idx=pos_atom.idx,
-        #                 atom_b_name='RING',
-        #                 atom_b_idx=ring['indices'][0],
-        #                 distance=distance,
-        #                 angle=None,
-        #                 details={'ring_center': ring['center'], 'offset': float(offset)}
-        #             )
-        #             self.interactions['pication'].append(interaction)
     
     def _get_halogen_bond_angles(self, donor, acceptor):
         """Calculate donor and acceptor angles for halogen bond.
@@ -1079,8 +928,9 @@ class UnifiedInteractionDetector:
         - Donor angle: C-X⋯O (angle between X->C vector and X->O vector)
         - Acceptor angle: Y-O⋯X (angle between O->Y vector and O->X vector)
 
-        NOTE: This implementation uses pre-computed C and Y atoms from atom_properties,
-        which are determined during initialization following PLIP's approach of only
+        NOTE: This implementation uses pre-computed C and Y atoms from the
+        interaction sites, which are determined during initialization following
+        PLIP's approach of only
         considering atoms with exactly one proximal neighbor. This ensures:
         1. Unambiguous angle calculation (no need to choose between multiple candidates)
         2. Alignment with main PLIP's behavior
@@ -1217,73 +1067,6 @@ class UnifiedInteractionDetector:
                     }
                 )
                 self.interactions['halogen'].append(interaction)
-        
-        # Case 2: Residue is acceptor
-        if residue.halogen_acceptors and all_donors and len(donor_coords) > 0:
-            res_acceptor_coords = np.array([acc.coords for acc in residue.halogen_acceptors])
-            
-            # Vectorized distance calculation using cdist
-            dist_matrix = cdist(res_acceptor_coords, donor_coords)
-            
-            # Use most permissive threshold for initial vectorized filter
-            valid_mask = (dist_matrix > config.MIN_DIST) & (dist_matrix < config.HALOGEN_DIST_MAX_I)
-            valid_indices = np.argwhere(valid_mask)
-            
-            for i, j in valid_indices:
-                acc = residue.halogen_acceptors[i]
-                donor, htype = all_donors[j]
-                
-                # Skip if same residue (unless it's a ligand)
-                if self._should_skip_interaction(residue, acc, donor):
-                    continue
-                
-                # Skip F as halogen bond donor
-                if htype == 'F':
-                    continue
-                
-                # Apply halogen-specific distance threshold
-                dist_threshold = HALOGEN_DIST_THRESHOLDS.get(htype, config.HALOGEN_DIST_MAX)
-                distance = float(dist_matrix[i, j])
-                if distance >= dist_threshold:
-                    continue
-                
-                # Calculate both angles
-                don_angle, acc_angle = self._get_halogen_bond_angles(donor, acc)
-                
-                if don_angle is None:
-                    continue
-                
-                # Check donor angle
-                if not (config.HALOGEN_DON_ANGLE - config.HALOGEN_ANGLE_DEV < don_angle):
-                    continue
-                
-                # Check acceptor angle (if available)
-                if acc_angle is not None:
-                    if not (config.HALOGEN_ACC_ANGLE - config.HALOGEN_ANGLE_DEV < acc_angle <
-                            config.HALOGEN_ACC_ANGLE + config.HALOGEN_ANGLE_DEV):
-                        continue
-                
-                interaction = Interaction(
-                    type='halogen',
-                    res_a_name=acc.resname,
-                    res_a_chain=acc.chain,
-                    res_a_num=acc.resnum,
-                    res_b_name=donor.resname,
-                    res_b_chain=donor.chain,
-                    res_b_num=donor.resnum,
-                    atom_a_name=acc.atom_name,
-                    atom_a_idx=acc.idx,
-                    atom_b_name=donor.atom_name,
-                    atom_b_idx=donor.idx,
-                    distance=distance,
-                    angle=don_angle,
-                    details={
-                        'halogen_type': htype,
-                        'don_angle': don_angle,
-                        'acc_angle': acc_angle
-                    }
-                )
-                self.interactions['halogen'].append(interaction)
     
     def _detect_metal(self, residue: Residue):
         """Detect metal complexation using vectorized distance calculation.
@@ -1353,44 +1136,6 @@ class UnifiedInteractionDetector:
                     details={}
                 )
                 self.interactions['metal'].append(interaction)
-        
-        # Case 2 is redundant with Case 1
-        # # Case 2: Residue has metal-binding atoms
-        # if residue.metal_binding_atoms:
-        #     res_binding_coords = self.atom_container.get_atom_coords_array_from_atoms(residue.metal_binding_atoms)
-            
-        #     # Vectorized distance calculation using cdist
-        #     dist_matrix = cdist(res_binding_coords, metals_coords)
-            
-        #     # Find valid pairs within distance threshold
-        #     valid_mask = dist_matrix < config.METAL_DIST_MAX
-        #     valid_indices = np.argwhere(valid_mask)
-            
-        #     for i, j in valid_indices:
-        #         binding = residue.metal_binding_atoms[i]
-        #         metal = all_metals[j]
-                
-        #         # Skip if same residue (unless it's a ligand)
-        #         if self._should_skip_interaction(residue, binding, metal):
-        #             continue
-                
-        #         interaction = Interaction(
-        #             type='metal',
-        #             res_a_name=binding.resname,
-        #             res_a_chain=binding.chain,
-        #             res_a_num=binding.resnum,
-        #             res_b_name=metal.resname,
-        #             res_b_chain=metal.chain,
-        #             res_b_num=metal.resnum,
-        #             atom_a_name=binding.atom_name,
-        #             atom_a_idx=binding.idx,
-        #             atom_b_name=metal.atom_name,
-        #             atom_b_idx=metal.idx,
-        #             distance=float(dist_matrix[i, j]),
-        #             angle=None,
-        #             details={}
-        #         )
-        #         self.interactions['metal'].append(interaction)
 
     def _create_water_bridge_interaction(self, water_res, water_o, water_o_coords,
                                          pa_key, pa_info, pb_key, pb_info):
@@ -1861,7 +1606,7 @@ class UnifiedInteractionDetector:
            ``(donor_idx, h_idx)`` pair. A heavy-atom donor with several hydrogens
            (Arg NH1/NH2, Lys NZ, Asn ND2, ...) and a water oxygen can therefore
            donate as many H-bonds as it has hydrogens.
-        2. **Acceptor side** — at most ``AtomProperties.hbond_acceptor_capacity``
+        2. **Acceptor side** — at most ``SiteContainer.acceptor_capacity``
            H-bonds per acceptor atom, which is derived from its lone-pair count
            (O/S = 2, N = 1) and clamped to ``config.HBOND_ACCEPTOR_MAX``.
 
