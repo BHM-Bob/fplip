@@ -24,8 +24,8 @@ sys.path.insert(0, str((Path(__file__).parent / '../..').resolve()))
 
 
 from fplip.all_atom.atom_container import AtomContainer, AtomInfo
-from fplip.all_atom.interaction_catalog import InteractionCatalog
-from fplip.all_atom.interaction_detector import Interaction, UnifiedInteractionDetector
+from fplip.all_atom.interaction_container import Interaction
+from fplip.all_atom.interaction_detector import UnifiedInteractionDetector
 from fplip.all_atom.molecule_complex import MoleculeComplex
 from fplip.all_atom.residue import Residue
 from fplip.all_atom.simple_report import SimpleReport
@@ -61,7 +61,6 @@ __all__ = [
     'Residue',
     'UnifiedInteractionDetector',
     'Interaction',
-    'InteractionCatalog',
     'SimpleReport',
     'ComputeBackend',
     'CudaInteractionDetector',

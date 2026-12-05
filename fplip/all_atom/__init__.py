@@ -10,9 +10,8 @@ from typing import Dict, Any
 
 from fplip.all_atom.atom_container import AtomContainer, AtomInfo
 from fplip.all_atom.chemical_groups.base import ChemicalGroup
-from fplip.all_atom.interaction_catalog import InteractionCatalog
-from fplip.all_atom.interaction_detector import (Interaction,
-                                                 UnifiedInteractionDetector)
+from fplip.all_atom.interaction_container import Interaction
+from fplip.all_atom.interaction_detector import UnifiedInteractionDetector
 from fplip.all_atom.molecule_complex import MoleculeComplex
 from fplip.all_atom.residue import Residue
 from fplip.all_atom.sasa import (SasaResult, buried_area, compute_sasa,
@@ -33,7 +32,6 @@ __all__ = [
     'Topology',
     'UnifiedInteractionDetector',
     'Interaction',
-    'InteractionCatalog',
     'SimpleReport',
     'SasaResult',
     'buried_area',
