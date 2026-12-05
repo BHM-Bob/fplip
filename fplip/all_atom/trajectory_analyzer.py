@@ -511,9 +511,9 @@ class TrajectoryAnalyzer:
                 water_res.is_skip = False
                 kept += 1
 
-        # Publish the kept-atom bookkeeping that AtomProperties.filter_remain_atoms
-        # and the detector consume, so skipped waters drop out of the cached H-bond
-        # donor/acceptor lists without rebuilding the detector.
+        # Publish the kept-atom bookkeeping that the detector consumes, so
+        # skipped waters drop out of the cached H-bond donor/acceptor lists
+        # without rebuilding the detector.
         container = self.mol.atom_container
         keep_mask = np.ones(len(container.sorted_indices), dtype=bool)
         for water_res in self.water_residues:
