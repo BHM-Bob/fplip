@@ -13,7 +13,6 @@ import numpy as np
 
 from fplip.basic import config
 
-from fplip.all_atom.atom_properties import AtomProperties
 from fplip.all_atom.molecule_complex import MoleculeComplex
 from fplip.all_atom_cuda.cuda_detector import CudaInteractionDetector
 
@@ -21,11 +20,13 @@ from fplip.all_atom_cuda.cuda_detector import CudaInteractionDetector
 from fplip.all_atom_cuda.numpy_backend import NumPyBackend
 NUMPY_AVAILABLE = True
 
-# Try to import Torch, skip tests if not available
+# Try to import Torch, skip it if PyTorch has no usable CUDA device
 try:
+    import torch
+
     from fplip.all_atom_cuda.torch_backend import TorchBackend
-    TORCH_AVAILABLE = True
-except ImportError:
+    TORCH_AVAILABLE = torch.cuda.is_available()
+except Exception:
     TORCH_AVAILABLE = False
 
 # Try to import CuPy, skip tests if not available or no CUDA device
@@ -90,17 +91,13 @@ class BackendCorrectnessTest(unittest.TestCase):
             backend: ComputeBackend instance
 
         Returns:
-            Tuple of (interactions, mol, props)
+            Tuple of (interactions, mol)
         """
         mol = MoleculeComplex()
         mol.load_pdb(self.test_data_dir + pdb_file)
-        props = AtomProperties(mol.atom_container)
-        detector = CudaInteractionDetector(
-            mol.atom_container, props, mol.residues,
-            backend=backend
-        )
+        detector = CudaInteractionDetector(mol, backend=backend)
         interactions = detector.detect_all()
-        return interactions, mol, props
+        return interactions, mol
 
     def _count_interactions(self, interactions: dict) -> dict:
         """Count interactions by type.
@@ -161,7 +158,7 @@ class BackendCorrectnessTest(unittest.TestCase):
         counts_by_backend = {}
 
         for name, backend in self.backends.items():
-            interactions, _, _ = self._analyze_complex_with_backend(pdb_file, backend)
+            interactions, _ = self._analyze_complex_with_backend(pdb_file, backend)
             counts_by_backend[name] = self._count_interactions(interactions)
 
         # All backends should produce identical counts
@@ -176,7 +173,7 @@ class BackendCorrectnessTest(unittest.TestCase):
         counts_by_backend = {}
 
         for name, backend in self.backends.items():
-            interactions, _, _ = self._analyze_complex_with_backend(pdb_file, backend)
+            interactions, _ = self._analyze_complex_with_backend(pdb_file, backend)
             counts_by_backend[name] = self._count_interactions(interactions)
 
         self._compare_interaction_counts(counts_by_backend)
@@ -190,7 +187,7 @@ class BackendCorrectnessTest(unittest.TestCase):
         counts_by_backend = {}
 
         for name, backend in self.backends.items():
-            interactions, _, _ = self._analyze_complex_with_backend(pdb_file, backend)
+            interactions, _ = self._analyze_complex_with_backend(pdb_file, backend)
             counts_by_backend[name] = self._count_interactions(interactions)
 
         self._compare_interaction_counts(counts_by_backend)
@@ -204,7 +201,7 @@ class BackendCorrectnessTest(unittest.TestCase):
         counts_by_backend = {}
 
         for name, backend in self.backends.items():
-            interactions, _, _ = self._analyze_complex_with_backend(pdb_file, backend)
+            interactions, _ = self._analyze_complex_with_backend(pdb_file, backend)
             counts_by_backend[name] = self._count_interactions(interactions)
 
         self._compare_interaction_counts(counts_by_backend)
@@ -218,7 +215,7 @@ class BackendCorrectnessTest(unittest.TestCase):
         counts_by_backend = {}
 
         for name, backend in self.backends.items():
-            interactions, _, _ = self._analyze_complex_with_backend(pdb_file, backend)
+            interactions, _ = self._analyze_complex_with_backend(pdb_file, backend)
             counts_by_backend[name] = self._count_interactions(interactions)
 
         self._compare_interaction_counts(counts_by_backend)
@@ -232,7 +229,7 @@ class BackendCorrectnessTest(unittest.TestCase):
         counts_by_backend = {}
 
         for name, backend in self.backends.items():
-            interactions, _, _ = self._analyze_complex_with_backend(pdb_file, backend)
+            interactions, _ = self._analyze_complex_with_backend(pdb_file, backend)
             counts_by_backend[name] = self._count_interactions(interactions)
 
         self._compare_interaction_counts(counts_by_backend)
@@ -246,7 +243,7 @@ class BackendCorrectnessTest(unittest.TestCase):
         counts_by_backend = {}
 
         for name, backend in self.backends.items():
-            interactions, _, _ = self._analyze_complex_with_backend(pdb_file, backend)
+            interactions, _ = self._analyze_complex_with_backend(pdb_file, backend)
             counts_by_backend[name] = self._count_interactions(interactions)
 
         self._compare_interaction_counts(counts_by_backend)
@@ -260,7 +257,7 @@ class BackendCorrectnessTest(unittest.TestCase):
         counts_by_backend = {}
 
         for name, backend in self.backends.items():
-            interactions, _, _ = self._analyze_complex_with_backend(pdb_file, backend)
+            interactions, _ = self._analyze_complex_with_backend(pdb_file, backend)
             counts_by_backend[name] = self._count_interactions(interactions)
 
         self._compare_interaction_counts(counts_by_backend)
@@ -329,7 +326,7 @@ class BackendCorrectnessTest(unittest.TestCase):
 
         interactions_by_backend = {}
         for name, backend in self.backends.items():
-            interactions, _, _ = self._analyze_complex_with_backend(pdb_file, backend)
+            interactions, _ = self._analyze_complex_with_backend(pdb_file, backend)
             interactions_by_backend[name] = interactions
 
         # Compare interaction counts for each type

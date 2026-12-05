@@ -1,7 +1,7 @@
 {
   "test_case": "1rmd",
   "pdb_file": "1rmd.pdb",
-  "created_at": "2026-10-26T17:57:31.399858",
+  "created_at": "2026-12-04T12:01:44.679913",
   "num_residues": 172,
   "num_atoms": 967,
   "interactions": {
@@ -14,7 +14,7 @@
         "res_b_name": "ILE",
         "res_b_num": 48,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.897495221292769
       },
       {
         "interaction_type": "hydrophobic",
@@ -24,7 +24,7 @@
         "res_b_name": "HIS",
         "res_b_num": 31,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.568711392085383
       },
       {
         "interaction_type": "hydrophobic",
@@ -34,7 +34,7 @@
         "res_b_name": "ILE",
         "res_b_num": 32,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 4.061759963365633
       },
       {
         "interaction_type": "hydrophobic",
@@ -44,7 +44,7 @@
         "res_b_name": "LEU",
         "res_b_num": 11,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.6716580723155605
       },
       {
         "interaction_type": "hydrophobic",
@@ -54,7 +54,7 @@
         "res_b_name": "LEU",
         "res_b_num": 11,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 4.02324371620711
       },
       {
         "interaction_type": "hydrophobic",
@@ -64,7 +64,7 @@
         "res_b_name": "TYR",
         "res_b_num": 105,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.6469322724723043
       },
       {
         "interaction_type": "hydrophobic",
@@ -74,7 +74,7 @@
         "res_b_name": "VAL",
         "res_b_num": 89,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.94868826320843
       },
       {
         "interaction_type": "hydrophobic",
@@ -84,7 +84,7 @@
         "res_b_name": "TYR",
         "res_b_num": 105,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.8632661052534334
       },
       {
         "interaction_type": "hydrophobic",
@@ -94,7 +94,7 @@
         "res_b_name": "TYR",
         "res_b_num": 105,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.690858572202406
       },
       {
         "interaction_type": "hydrophobic",
@@ -104,7 +104,7 @@
         "res_b_name": "ILE",
         "res_b_num": 32,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.8300103133020413
       },
       {
         "interaction_type": "hydrophobic",
@@ -114,7 +114,7 @@
         "res_b_name": "VAL",
         "res_b_num": 89,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.7225664534028144
       },
       {
         "interaction_type": "hydrophobic",
@@ -124,7 +124,7 @@
         "res_b_name": "LEU",
         "res_b_num": 87,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.9386191742792294
       },
       {
         "interaction_type": "hydrophobic",
@@ -134,7 +134,7 @@
         "res_b_name": "LEU",
         "res_b_num": 87,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.729815142872365
       },
       {
         "interaction_type": "hydrophobic",
@@ -144,7 +144,7 @@
         "res_b_name": "MET",
         "res_b_num": 88,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.943804888683008
       },
       {
         "interaction_type": "hydrophobic",
@@ -154,7 +154,7 @@
         "res_b_name": "PHE",
         "res_b_num": 16,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.7790195818492403
       },
       {
         "interaction_type": "hydrophobic",
@@ -164,7 +164,7 @@
         "res_b_name": "PHE",
         "res_b_num": 16,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.819582568815605
       },
       {
         "interaction_type": "hydrophobic",
@@ -174,7 +174,7 @@
         "res_b_name": "PHE",
         "res_b_num": 16,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.95076309084713
       },
       {
         "interaction_type": "hydrophobic",
@@ -184,7 +184,7 @@
         "res_b_name": "PHE",
         "res_b_num": 16,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.802646841346167
       },
       {
         "interaction_type": "hydrophobic",
@@ -194,7 +194,7 @@
         "res_b_name": "PHE",
         "res_b_num": 16,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.93613261971697
       },
       {
         "interaction_type": "hydrophobic",
@@ -204,7 +204,7 @@
         "res_b_name": "PHE",
         "res_b_num": 20,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.606617944834189
       },
       {
         "interaction_type": "hydrophobic",
@@ -214,7 +214,7 @@
         "res_b_name": "VAL",
         "res_b_num": 21,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.862001683065404
       },
       {
         "interaction_type": "hydrophobic",
@@ -224,7 +224,7 @@
         "res_b_name": "LEU",
         "res_b_num": 87,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 4.085332422214865
       },
       {
         "interaction_type": "hydrophobic",
@@ -234,7 +234,7 @@
         "res_b_name": "ILE",
         "res_b_num": 83,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.8853643329808882
       },
       {
         "interaction_type": "hydrophobic",
@@ -244,7 +244,7 @@
         "res_b_name": "LEU",
         "res_b_num": 84,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 4.095794184282214
       },
       {
         "interaction_type": "hydrophobic",
@@ -254,7 +254,7 @@
         "res_b_name": "LEU",
         "res_b_num": 87,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.8717099581451095
       },
       {
         "interaction_type": "hydrophobic",
@@ -264,7 +264,7 @@
         "res_b_name": "PHE",
         "res_b_num": 80,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.956695211916129
       },
       {
         "interaction_type": "hydrophobic",
@@ -274,7 +274,7 @@
         "res_b_name": "PHE",
         "res_b_num": 80,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.7850211360043975
       },
       {
         "interaction_type": "hydrophobic",
@@ -284,7 +284,7 @@
         "res_b_name": "LEU",
         "res_b_num": 87,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.917286050315961
       },
       {
         "interaction_type": "hydrophobic",
@@ -294,7 +294,7 @@
         "res_b_name": "ILE",
         "res_b_num": 28,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.858217464062906
       },
       {
         "interaction_type": "hydrophobic",
@@ -304,7 +304,7 @@
         "res_b_name": "PHE",
         "res_b_num": 45,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.8886919394572765
       },
       {
         "interaction_type": "hydrophobic",
@@ -314,7 +314,7 @@
         "res_b_name": "PHE",
         "res_b_num": 45,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.383264991099573
       },
       {
         "interaction_type": "hydrophobic",
@@ -324,7 +324,7 @@
         "res_b_name": "PHE",
         "res_b_num": 45,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 4.095407916191012
       },
       {
         "interaction_type": "hydrophobic",
@@ -334,7 +334,7 @@
         "res_b_name": "PHE",
         "res_b_num": 45,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.5322846714272624
       },
       {
         "interaction_type": "hydrophobic",
@@ -344,7 +344,7 @@
         "res_b_name": "PHE",
         "res_b_num": 45,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.852393282103996
       },
       {
         "interaction_type": "hydrophobic",
@@ -354,7 +354,7 @@
         "res_b_name": "CYS",
         "res_b_num": 53,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 4.057355049783047
       },
       {
         "interaction_type": "hydrophobic",
@@ -364,7 +364,7 @@
         "res_b_name": "PRO",
         "res_b_num": 62,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 4.056312734491758
       },
       {
         "interaction_type": "hydrophobic",
@@ -374,7 +374,7 @@
         "res_b_name": "PRO",
         "res_b_num": 62,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.9756141663898927
       },
       {
         "interaction_type": "hydrophobic",
@@ -384,7 +384,7 @@
         "res_b_name": "PHE",
         "res_b_num": 45,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.661242002381156
       },
       {
         "interaction_type": "hydrophobic",
@@ -394,7 +394,7 @@
         "res_b_name": "CYS",
         "res_b_num": 53,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.3985705818770358
       },
       {
         "interaction_type": "hydrophobic",
@@ -404,7 +404,7 @@
         "res_b_name": "PRO",
         "res_b_num": 62,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.812896799023018
       },
       {
         "interaction_type": "hydrophobic",
@@ -414,7 +414,7 @@
         "res_b_name": "LEU",
         "res_b_num": 84,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 4.06187505962456
       },
       {
         "interaction_type": "hydrophobic",
@@ -424,7 +424,7 @@
         "res_b_name": "LEU",
         "res_b_num": 102,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 4.03691131931332
       },
       {
         "interaction_type": "hydrophobic",
@@ -434,7 +434,7 @@
         "res_b_name": "PRO",
         "res_b_num": 36,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.9565522870297065
       },
       {
         "interaction_type": "hydrophobic",
@@ -444,7 +444,7 @@
         "res_b_name": "PRO",
         "res_b_num": 36,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 4.050692039639645
       },
       {
         "interaction_type": "hydrophobic",
@@ -454,7 +454,7 @@
         "res_b_name": "LEU",
         "res_b_num": 44,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.8980135966925533
       },
       {
         "interaction_type": "hydrophobic",
@@ -464,7 +464,7 @@
         "res_b_name": "LEU",
         "res_b_num": 44,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.636041941452272
       },
       {
         "interaction_type": "hydrophobic",
@@ -474,7 +474,7 @@
         "res_b_name": "PRO",
         "res_b_num": 36,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 4.078872515781779
       },
       {
         "interaction_type": "hydrophobic",
@@ -484,7 +484,7 @@
         "res_b_name": "LEU",
         "res_b_num": 44,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.855226711880896
       },
       {
         "interaction_type": "hydrophobic",
@@ -494,7 +494,7 @@
         "res_b_name": "PRO",
         "res_b_num": 76,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.825631843238447
       },
       {
         "interaction_type": "hydrophobic",
@@ -504,7 +504,7 @@
         "res_b_name": "PRO",
         "res_b_num": 76,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.8921188316905213
       },
       {
         "interaction_type": "hydrophobic",
@@ -514,7 +514,7 @@
         "res_b_name": "LEU",
         "res_b_num": 81,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.789333846469588
       },
       {
         "interaction_type": "hydrophobic",
@@ -524,7 +524,7 @@
         "res_b_name": "LEU",
         "res_b_num": 84,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.8745964951204934
       },
       {
         "interaction_type": "hydrophobic",
@@ -534,7 +534,7 @@
         "res_b_name": "LEU",
         "res_b_num": 73,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 4.071811513319346
       },
       {
         "interaction_type": "hydrophobic",
@@ -544,7 +544,7 @@
         "res_b_name": "ILE",
         "res_b_num": 50,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.6077811740736148
       },
       {
         "interaction_type": "hydrophobic",
@@ -554,7 +554,7 @@
         "res_b_name": "LEU",
         "res_b_num": 73,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.8032983054186005
       },
       {
         "interaction_type": "hydrophobic",
@@ -564,7 +564,7 @@
         "res_b_name": "LEU",
         "res_b_num": 44,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.6551031449194396
       },
       {
         "interaction_type": "hydrophobic",
@@ -574,7 +574,7 @@
         "res_b_name": "LEU",
         "res_b_num": 44,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.934637340340272
       },
       {
         "interaction_type": "hydrophobic",
@@ -584,7 +584,7 @@
         "res_b_name": "PHE",
         "res_b_num": 45,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.9461728294640106
       },
       {
         "interaction_type": "hydrophobic",
@@ -594,7 +594,7 @@
         "res_b_name": "PHE",
         "res_b_num": 45,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.5797555782483212
       },
       {
         "interaction_type": "hydrophobic",
@@ -604,7 +604,7 @@
         "res_b_name": "CYS",
         "res_b_num": 68,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.721977565757214
       },
       {
         "interaction_type": "hydrophobic",
@@ -614,7 +614,7 @@
         "res_b_name": "LEU",
         "res_b_num": 73,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.968233486074124
       },
       {
         "interaction_type": "hydrophobic",
@@ -624,7 +624,7 @@
         "res_b_name": "PHE",
         "res_b_num": 45,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.8671366668376197
       },
       {
         "interaction_type": "hydrophobic",
@@ -634,7 +634,7 @@
         "res_b_name": "PHE",
         "res_b_num": 45,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 4.080129042076975
       },
       {
         "interaction_type": "hydrophobic",
@@ -644,7 +644,7 @@
         "res_b_name": "PHE",
         "res_b_num": 80,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.3871054013715
       },
       {
         "interaction_type": "hydrophobic",
@@ -654,7 +654,7 @@
         "res_b_name": "PHE",
         "res_b_num": 80,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.573181215667631
       },
       {
         "interaction_type": "hydrophobic",
@@ -664,7 +664,7 @@
         "res_b_name": "PRO",
         "res_b_num": 76,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.9204534176546453
       },
       {
         "interaction_type": "hydrophobic",
@@ -674,7 +674,7 @@
         "res_b_name": "ILE",
         "res_b_num": 50,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.5935238972351367
       },
       {
         "interaction_type": "hydrophobic",
@@ -684,7 +684,7 @@
         "res_b_name": "ILE",
         "res_b_num": 50,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.959245003785444
       },
       {
         "interaction_type": "hydrophobic",
@@ -694,7 +694,7 @@
         "res_b_name": "ILE",
         "res_b_num": 50,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 4.093913164687302
       },
       {
         "interaction_type": "hydrophobic",
@@ -704,7 +704,7 @@
         "res_b_name": "ILE",
         "res_b_num": 50,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.9804261078432286
       },
       {
         "interaction_type": "hydrophobic",
@@ -714,7 +714,7 @@
         "res_b_name": "PRO",
         "res_b_num": 62,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 4.009185827571478
       },
       {
         "interaction_type": "hydrophobic",
@@ -724,7 +724,7 @@
         "res_b_name": "PRO",
         "res_b_num": 62,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.99572997085639
       },
       {
         "interaction_type": "hydrophobic",
@@ -734,7 +734,7 @@
         "res_b_name": "CYS",
         "res_b_num": 61,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.8816946041645255
       },
       {
         "interaction_type": "hydrophobic",
@@ -744,7 +744,7 @@
         "res_b_name": "LEU",
         "res_b_num": 54,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 4.095349557730084
       },
       {
         "interaction_type": "hydrophobic",
@@ -754,7 +754,7 @@
         "res_b_name": "LEU",
         "res_b_num": 73,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 4.060308732104002
       },
       {
         "interaction_type": "hydrophobic",
@@ -764,7 +764,7 @@
         "res_b_name": "PRO",
         "res_b_num": 62,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.919079611337336
       },
       {
         "interaction_type": "hydrophobic",
@@ -774,7 +774,7 @@
         "res_b_name": "PRO",
         "res_b_num": 70,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.738549183841241
       },
       {
         "interaction_type": "hydrophobic",
@@ -784,7 +784,7 @@
         "res_b_name": "PRO",
         "res_b_num": 70,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.834101459273086
       },
       {
         "interaction_type": "hydrophobic",
@@ -794,7 +794,7 @@
         "res_b_name": "LEU",
         "res_b_num": 73,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 4.050875460934342
       },
       {
         "interaction_type": "hydrophobic",
@@ -804,7 +804,7 @@
         "res_b_name": "PRO",
         "res_b_num": 70,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.6829268252301746
       },
       {
         "interaction_type": "hydrophobic",
@@ -814,7 +814,7 @@
         "res_b_name": "LEU",
         "res_b_num": 73,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.9583461192775986
       },
       {
         "interaction_type": "hydrophobic",
@@ -824,7 +824,7 @@
         "res_b_name": "CYS",
         "res_b_num": 68,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.9791749144766166
       },
       {
         "interaction_type": "hydrophobic",
@@ -834,7 +834,7 @@
         "res_b_name": "PRO",
         "res_b_num": 67,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 4.073493218356945
       },
       {
         "interaction_type": "hydrophobic",
@@ -844,7 +844,7 @@
         "res_b_name": "PRO",
         "res_b_num": 67,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.716460143738934
       },
       {
         "interaction_type": "hydrophobic",
@@ -854,7 +854,7 @@
         "res_b_name": "TYR",
         "res_b_num": 66,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.767505806233084
       },
       {
         "interaction_type": "hydrophobic",
@@ -864,7 +864,7 @@
         "res_b_name": "THR",
         "res_b_num": 71,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.6515900646156916
       },
       {
         "interaction_type": "hydrophobic",
@@ -874,7 +874,7 @@
         "res_b_name": "PHE",
         "res_b_num": 80,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.75109170775656
       },
       {
         "interaction_type": "hydrophobic",
@@ -884,7 +884,7 @@
         "res_b_name": "LEU",
         "res_b_num": 81,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.857178502480798
       },
       {
         "interaction_type": "hydrophobic",
@@ -894,7 +894,7 @@
         "res_b_name": "LEU",
         "res_b_num": 81,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.9566892726116394
       },
       {
         "interaction_type": "hydrophobic",
@@ -904,7 +904,7 @@
         "res_b_name": "PHE",
         "res_b_num": 80,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.9022991940649563
       },
       {
         "interaction_type": "hydrophobic",
@@ -914,7 +914,7 @@
         "res_b_name": "LEU",
         "res_b_num": 102,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 4.006197823373184
       },
       {
         "interaction_type": "hydrophobic",
@@ -924,7 +924,7 @@
         "res_b_name": "LEU",
         "res_b_num": 102,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 4.046128025656137
       },
       {
         "interaction_type": "hydrophobic",
@@ -934,7 +934,7 @@
         "res_b_name": "TYR",
         "res_b_num": 105,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.9849474275076706
       },
       {
         "interaction_type": "hydrophobic",
@@ -944,7 +944,7 @@
         "res_b_name": "GLU",
         "res_b_num": 99,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.8865776719370992
       },
       {
         "interaction_type": "hydrophobic",
@@ -954,7 +954,7 @@
         "res_b_name": "ALA",
         "res_b_num": 93,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.5565987966032955
       },
       {
         "interaction_type": "hydrophobic",
@@ -964,7 +964,7 @@
         "res_b_name": "GLU",
         "res_b_num": 98,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.525537689487943
       },
       {
         "interaction_type": "hydrophobic",
@@ -974,7 +974,7 @@
         "res_b_name": "TYR",
         "res_b_num": 105,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.673207453983507
       },
       {
         "interaction_type": "hydrophobic",
@@ -984,7 +984,7 @@
         "res_b_name": "VAL",
         "res_b_num": 109,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.8357817977564874
       },
       {
         "interaction_type": "hydrophobic",
@@ -994,7 +994,7 @@
         "res_b_name": "VAL",
         "res_b_num": 109,
         "res_b_chain": "A",
-        "distance": null
+        "distance": 3.425123355442841
       }
     ],
     "hbond": [],
@@ -1009,7 +1009,7 @@
         "res_b_name": "ASP",
         "res_b_num": 35,
         "res_b_chain": "A",
-        "distance": 3.7350215528159953
+        "distance": 3.6149594050279457
       },
       {
         "interaction_type": "saltbridge",
@@ -1019,7 +1019,7 @@
         "res_b_name": "GLU",
         "res_b_num": 98,
         "res_b_chain": "A",
-        "distance": 4.891238314578423
+        "distance": 4.921940013856322
       },
       {
         "interaction_type": "saltbridge",
@@ -1029,7 +1029,7 @@
         "res_b_name": "GLU",
         "res_b_num": 114,
         "res_b_chain": "A",
-        "distance": 3.909140129946171
+        "distance": 3.822812609846313
       }
     ],
     "pistacking": [
@@ -1214,9 +1214,9 @@
   },
   "metrics": {
     "pdb_id": "1rmd",
-    "total_time": 0.0671552789863199,
-    "load_time": 0.03489513602107763,
-    "analysis_time": 0.03224819398019463,
+    "total_time": 0.05532114999368787,
+    "load_time": 0.04523932399752084,
+    "analysis_time": 0.010078271996462718,
     "num_atoms": 967,
     "num_residues": 172,
     "num_interactions": 119

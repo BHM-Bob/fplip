@@ -12,19 +12,19 @@ Design principles:
 4. Graceful fallback: if no backend is specified, behaves identically to parent
 """
 
-from typing import Dict, List, Optional
+from typing import TYPE_CHECKING, Dict, List, Optional
 
 import numpy as np
 
-from fplip.all_atom.atom_container import AtomContainer
-from fplip.all_atom.atom_properties import AtomProperties
 from fplip.all_atom.interaction_detector import (Interaction,
                                                  UnifiedInteractionDetector)
-from fplip.all_atom.residue import Residue
 from fplip.all_atom_cuda.backend import ComputeBackend
 from fplip.all_atom_cuda.torch_backend import TorchBackend
 from fplip.basic import config
 from fplip.basic.logger import logger
+
+if TYPE_CHECKING:
+    from fplip.all_atom.molecule_complex import MoleculeComplex
 
 
 class CudaInteractionDetector(UnifiedInteractionDetector):
@@ -37,15 +37,12 @@ class CudaInteractionDetector(UnifiedInteractionDetector):
 
     Parameters
     ----------
-    atom_container : AtomContainer
-        Container with all atom information
-    atom_props : AtomProperties
-        Pre-computed atom properties
-    residues : List[Residue]
-        List of residues to analyze
+    molecule : MoleculeComplex
+        Molecule whose chemistry layer (topology / chemical groups /
+        interaction sites) has already been built by ``load_pdb``.
     backend : ComputeBackend, optional
         Compute backend to use. If None, defaults to TorchBackend().
-        Options: CuPyBackend(), TorchBackend()
+        Options: NumPyBackend(), CuPyBackend(), TorchBackend()
     keep_on_gpu : bool, optional
         If True, keep Interaction coordinates and distances as GPU tensors.
         This avoids CPU-GPU transfer overhead but requires GPU-aware processing
@@ -55,19 +52,19 @@ class CudaInteractionDetector(UnifiedInteractionDetector):
     --------
     Using CuPy backend (GPU):
 
-    >>> from plip.all_atom_cuda import CudaInteractionDetector, CuPyBackend
-    >>> detector = CudaInteractionDetector(container, props, residues, backend=CuPyBackend())
+    >>> from fplip.all_atom_cuda import CudaInteractionDetector, CuPyBackend
+    >>> detector = CudaInteractionDetector(mol, backend=CuPyBackend())
 
     Using PyTorch backend (GPU):
 
-    >>> from plip.all_atom_cuda import CudaInteractionDetector, TorchBackend
-    >>> detector = CudaInteractionDetector(container, props, residues, backend=TorchBackend())
+    >>> from fplip.all_atom_cuda import CudaInteractionDetector, TorchBackend
+    >>> detector = CudaInteractionDetector(mol, backend=TorchBackend())
     """
 
-    def __init__(self, atom_container: AtomContainer, atom_props: AtomProperties,
-                 residues: List[Residue], backend: Optional[ComputeBackend] = None,
+    def __init__(self, molecule: 'MoleculeComplex',
+                 backend: Optional[ComputeBackend] = None,
                  keep_on_gpu: bool = False):
-        super().__init__(atom_container, atom_props, residues)
+        super().__init__(molecule)
         self.backend = backend if backend is not None else TorchBackend()
         self.keep_on_gpu = keep_on_gpu and self.backend.is_gpu
 
@@ -76,26 +73,17 @@ class CudaInteractionDetector(UnifiedInteractionDetector):
 
         GPU-Centric Mode:
         - If keep_on_gpu=True: returns device array/tensor (stays on GPU)
-        - If keep_on_gpu=False: transfers to CPU and returns Python float/numpy array
+        - If keep_on_gpu=False: transfers to CPU and returns a Python float,
+          matching what the CPU detector stores on ``Interaction.distance``.
         """
-        # if arr is None:
-        return None
-
-        # if hasattr(arr, 'shape') and arr.shape == ():
-        #     # Scalar tensor
-        #     if self.keep_on_gpu:
-        #         return arr
-        #     return float(self.backend.to_numpy(arr))
-        # elif hasattr(arr, '__len__') and len(arr) == 1:
-        #     # Single-element array
-        #     if self.keep_on_gpu:
-        #         return arr
-        #     return float(self.backend.to_numpy(arr))
-        # else:
-        #     # Multi-element array or already a scalar
-        #     if self.keep_on_gpu:
-        #         return arr
-        #     return float(self.backend.to_numpy(arr))
+        if arr is None:
+            return None
+        if self.keep_on_gpu:
+            return arr
+        if isinstance(arr, (int, float)):
+            return float(arr)
+        value = self.backend.to_numpy(arr)
+        return float(value) if np.ndim(value) == 0 else value
 
     def detect_all(self, verbose: bool = False) -> Dict[str, List[Interaction]]:
         """Main entry point for detection"""
@@ -113,9 +101,8 @@ class CudaInteractionDetector(UnifiedInteractionDetector):
         # Detect interactions for each interaction-type
         ## Hydrophobic interactions
         self._detect_hydrophobic()
-        ## Hydrogen bonds
-        if self._has_explicit_h:
-            self._detect_hbonds_case1_vectorized()
+        ## Hydrogen bonds (donor-H pairs are empty when the structure has no H)
+        self._detect_hbonds()
         ## Salt bridges
         self._detect_saltbridges()
         ## Pistack interactions
@@ -141,6 +128,11 @@ class CudaInteractionDetector(UnifiedInteractionDetector):
         # Refine hydrophobic interactions (stacking exclusion, ring-system and
         # covalent-connectivity exclusion). Must match the CPU pipeline.
         self._refine_hydrophobic()
+
+        # Analyze metal coordination geometry (post-processing): per-element
+        # thresholds, ideal-polyhedron RMS for transition metals, CN/BVS grading
+        # for ionic metals; demoted pairs move to 'metal_possible'.
+        self._analyze_metal_geometry()
 
         # Detect water bridges (H-bond based)
         self._detect_water_bridges(verbose)
@@ -247,14 +239,14 @@ class CudaInteractionDetector(UnifiedInteractionDetector):
             # A connected to ring R means: A is not in R, but A has a neighbor atom that is in R
             # This filters out 1-3 and 1-4 invalid interaction
             if rings_b:
-                neighbors_a = self.atom_props.atom_neighbors.get(atom_a.idx, set())
+                neighbors_a = self.topology.neighbors.get(atom_a.idx, set())
                 ring_atoms_b = set()
                 for ring_idx in rings_b:
                     ring_atoms_b.update(self._small_rings[ring_idx]['indices'])
                 if neighbors_a & ring_atoms_b:
                     continue
             if rings_a:
-                neighbors_b = self.atom_props.atom_neighbors.get(atom_b.idx, set())
+                neighbors_b = self.topology.neighbors.get(atom_b.idx, set())
                 ring_atoms_a = set()
                 for ring_idx in rings_a:
                     ring_atoms_a.update(self._small_rings[ring_idx]['indices'])
@@ -279,7 +271,7 @@ class CudaInteractionDetector(UnifiedInteractionDetector):
             )
             self.interactions['hydrophobic'].append(interaction)
 
-    def _detect_hbonds_case1_vectorized(self):
+    def _detect_hbonds(self):
         """Case 1: Residue is donor, other is acceptor (backend-accelerated)."""
         # Convert all coordinates to backend arrays for consistency
         don_coords = self.atom_container.coords_array[self._hbond_don_idxs]  # [n_pairs, 3]
@@ -422,7 +414,7 @@ class CudaInteractionDetector(UnifiedInteractionDetector):
 
     def _detect_pistacking(self):
         """Detect pi-stacking interactions with backend-accelerated calculations."""
-        all_rings = self.atom_props.rings
+        all_rings = self.sites.ring_views
         if not all_rings:
             return
 
@@ -506,7 +498,7 @@ class CudaInteractionDetector(UnifiedInteractionDetector):
 
     def _detect_pication(self):
         """Detect pi-cation interactions with backend-accelerated calculations."""
-        all_pos = self.atom_props.get_pos_charged()
+        all_pos = self.get_pos_charged()
 
         if not all_pos or not self._aromatic_rings:
             return
@@ -617,7 +609,9 @@ class CudaInteractionDetector(UnifiedInteractionDetector):
         binding_idxs = self.atom_container.get_atom_coords_idxs_from_atoms(self.all_metal_binding_atoms)
 
         dist_matrix = self._index_dist_matrix(metal_idxs, binding_idxs)
-        dist_mask = (dist_matrix < config.METAL_DIST_MAX)
+        # Permissive pass; the per-element threshold is applied per pair below
+        # (Zn/Mg/Fe 2.5, K 3.2, default 3.0) to mirror the CPU detector.
+        dist_mask = (dist_matrix < config.METAL_DIST_MAX_K)
         remain_mask = self._index_dist_matrix(metal_idxs, binding_idxs, self._remain_mask)
         final_mask = dist_mask & remain_mask
         if not final_mask.any():
@@ -628,6 +622,11 @@ class CudaInteractionDetector(UnifiedInteractionDetector):
         for i, j, distance in zip(metal_idxs, binding_idxs, dists):
             metal = self.all_metals_atoms[i]
             binding = self.all_metal_binding_atoms[j]
+
+            threshold = config.METAL_DIST_THRESHOLDS_BY_Z.get(
+                metal.atomic_num, config.METAL_DIST_MAX)
+            if distance >= threshold:
+                continue
 
             interaction = Interaction(
                 type='metal',
@@ -646,6 +645,21 @@ class CudaInteractionDetector(UnifiedInteractionDetector):
                 details={}
             )
             self.interactions['metal'].append(interaction)
+
+    def _detect_water_bridges_plip_style(self, verbose: bool = False):
+        """Detect PLIP-style water bridges.
+
+        Kept for output compatibility only. The parent implementation is built on
+        scipy/numpy, while this detector keeps the cached coordinate blocks on the
+        device, so this stage hands those blocks back to the host. Every other
+        interaction type stays on the device; the transfer only happens when
+        PLIP-style water bridges are explicitly requested.
+        """
+        for attr in ('_all_hba_coords', '_all_hbd_don_coords', '_all_hbd_h_coords'):
+            value = getattr(self, attr, None)
+            if value is not None:
+                setattr(self, attr, self.backend.to_numpy(value))
+        super()._detect_water_bridges_plip_style(verbose)
 
     def update_coords(self, mda_coords: np.ndarray):
         """Update coordinates from MDAnalysis coordinates array.

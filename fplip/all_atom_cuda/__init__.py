@@ -24,7 +24,6 @@ sys.path.insert(0, str((Path(__file__).parent / '../..').resolve()))
 
 
 from fplip.all_atom.atom_container import AtomContainer, AtomInfo
-from fplip.all_atom.atom_properties import AtomProperties
 from fplip.all_atom.interaction_catalog import InteractionCatalog
 from fplip.all_atom.interaction_detector import Interaction, UnifiedInteractionDetector
 from fplip.all_atom.molecule_complex import MoleculeComplex
@@ -58,7 +57,6 @@ TorchBackend = _get_torch_backend()
 __all__ = [
     'AtomContainer',
     'AtomInfo',
-    'AtomProperties',
     'MoleculeComplex',
     'Residue',
     'UnifiedInteractionDetector',
@@ -77,15 +75,14 @@ def _analyze_complex(pdb_file: str, as_string: bool = False, backend=None):
     """Helper method to analyze a PDB file with optional GPU acceleration."""
     mol = MoleculeComplex()
     mol.load_pdb(pdb_file, as_string=as_string)
-    props = AtomProperties(mol.atom_container)
-    detector = CudaInteractionDetector(mol.atom_container, props, mol.residues, backend=backend)
+    detector = CudaInteractionDetector(mol, backend=backend)
     interactions = detector.detect_all()
-    return interactions, mol, props
+    return interactions, mol
 
 
 if __name__ == '__main__':
-    # interactions, mol, props = _analyze_complex('test_data/GPCR_pep.pdb',
-    #                                             backend=TorchBackend())
-    interactions, mol, props = _analyze_complex('fplip/test/pdb/1vsn.pdb',
-                                                backend=TorchBackend())
+    # interactions, mol = _analyze_complex('test_data/GPCR_pep.pdb',
+    #                                      backend=TorchBackend())
+    interactions, mol = _analyze_complex('fplip/test/pdb/1vsn.pdb',
+                                         backend=TorchBackend())
     print(interactions)

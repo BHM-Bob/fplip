@@ -74,15 +74,13 @@ class NumPyBackend(ComputeBackend):
             return arr
         return np.asarray(arr)
 
-    def to_numpy(self, arr: Union[np.ndarray, list, tuple], force: bool = False) -> np.ndarray:
+    def to_numpy(self, arr: Union[np.ndarray, list, tuple]) -> np.ndarray:
         """Convert array to numpy (no-op for NumPy backend).
 
         Parameters
         ----------
         arr : np.ndarray or array-like
             Input array
-        force : bool, optional
-            Ignored for NumPy backend (default: False)
 
         Returns
         -------

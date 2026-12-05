@@ -6,6 +6,7 @@ Tests for trajectory analysis functionality:
 - Coordinate update correctness
 - Interaction detection across frames
 """
+import os
 import unittest
 from pathlib import Path
 
@@ -13,8 +14,50 @@ import numpy as np
 from lazydock.gmx.mda.convert import PDBConverter
 from lazydock.gmx.mda.utils import filter_atoms_by_chains
 
+from fplip.all_atom_cuda.cupy_backend import CuPyBackend
 from fplip.all_atom_cuda.numpy_backend import NumPyBackend
+from fplip.all_atom_cuda.torch_backend import TorchBackend
 from fplip.all_atom_cuda.trajectory_analyzer import TrajectoryAnalyzer
+
+# Try to use Torch backend; it is only usable when a CUDA device is present
+try:
+    import torch
+    TORCH_AVAILABLE = torch.cuda.is_available()
+except Exception:
+    TORCH_AVAILABLE = False
+
+# Try to use CuPy backend; it is only usable when a CUDA device is present
+try:
+    import cupy as cp
+    CUPY_AVAILABLE = cp.cuda.runtime.getDeviceCount() > 0
+except Exception:
+    CUPY_AVAILABLE = False
+
+# Default backend for tests: torch first, then cupy, then numpy.
+# ALL_ATOM_CUDA_TEST_BACKEND overrides the auto-detection.
+DEFAULT_BACKEND = os.environ.get('ALL_ATOM_CUDA_TEST_BACKEND') or (
+    'torch' if TORCH_AVAILABLE else 'cupy' if CUPY_AVAILABLE else 'numpy')
+
+
+def get_backend(backend_name=None):
+    """Get compute backend by name.
+
+    Args:
+        backend_name: Backend name ('numpy', 'cupy', 'torch') or None for default
+
+    Returns:
+        ComputeBackend instance
+    """
+    name = backend_name or DEFAULT_BACKEND
+
+    if name == 'numpy':
+        return NumPyBackend()
+    elif name == 'cupy':
+        return CuPyBackend()
+    elif name == 'torch':
+        return TorchBackend()
+    else:
+        raise ValueError(f"Unknown backend: {name}")
 
 TEST_DATA_DIR = Path(__file__).parent.parent.parent.parent / 'test_data/'
 
@@ -37,7 +80,7 @@ class TrajectoryAnalyzerFunctionalTest(unittest.TestCase):
         cls.analyzer.load_molecule(cls.pdb_str, as_string=True)
         cls.analyzer.align_with_mda(frame=0)
         cls.analyzer.load_waters('SOL')
-        cls.analyzer.setup_detector(backend=NumPyBackend())
+        cls.analyzer.setup_detector(backend=get_backend())
         cls.analyzer.precompute_detector_once()
 
     def test_universe_loading(self):
@@ -119,7 +162,7 @@ class TrajectoryAnalyzerFunctionalTest(unittest.TestCase):
 
     def test_interactions_detected_frame_0(self):
         """Test that interactions are detected."""
-        interactions = self.analyzer.detector.detect_all()
+        interactions = self.analyzer.detect_frame_fast(0)
 
         total_interactions = sum(len(v) for v in interactions.values())
         self.assertGreater(total_interactions, 0,
@@ -127,11 +170,8 @@ class TrajectoryAnalyzerFunctionalTest(unittest.TestCase):
 
     def test_interactions_change_across_frames(self):
         """Test that interactions can change across trajectory frames."""
-        self.analyzer.update_frame(0)
-        interactions_0 = self.analyzer.detector.detect_all()
-
-        self.analyzer.update_frame(10)
-        interactions_50 = self.analyzer.detector.detect_all()
+        interactions_0 = self.analyzer.detect_frame_fast(0)
+        interactions_50 = self.analyzer.detect_frame_fast(10)
 
         total_0 = sum(len(v) for v in interactions_0.values())
         total_50 = sum(len(v) for v in interactions_50.values())
@@ -141,8 +181,7 @@ class TrajectoryAnalyzerFunctionalTest(unittest.TestCase):
 
     def test_hbond_detection(self):
         """Test that hydrogen bonds are detected."""
-        self.analyzer.update_frame(0)
-        interactions = self.analyzer.detector.detect_all()
+        interactions = self.analyzer.detect_frame_fast(0)
 
         hbond_count = len(interactions.get('hbond', []))
         hbond_possible_count = len(interactions.get('hbond_possible', []))
@@ -151,16 +190,14 @@ class TrajectoryAnalyzerFunctionalTest(unittest.TestCase):
 
     def test_hydrophobic_interactions(self):
         """Test that hydrophobic interactions are detected."""
-        self.analyzer.update_frame(0)
-        interactions = self.analyzer.detector.detect_all()
+        interactions = self.analyzer.detect_frame_fast(0)
 
         hydrophobic_count = len(interactions.get('hydrophobic', []))
         self.assertGreaterEqual(hydrophobic_count, 0)
 
     def test_salt_bridge_detection(self):
         """Test that salt bridges are detected."""
-        self.analyzer.update_frame(0)
-        interactions = self.analyzer.detector.detect_all()
+        interactions = self.analyzer.detect_frame_fast(0)
 
         saltbridge_count = len(interactions.get('saltbridge', []))
         self.assertGreaterEqual(saltbridge_count, 0)

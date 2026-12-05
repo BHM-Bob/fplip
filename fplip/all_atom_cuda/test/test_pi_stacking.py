@@ -9,26 +9,32 @@ import os
 from pathlib import Path
 import unittest
 
-from fplip.all_atom.atom_properties import AtomProperties
 from fplip.all_atom.molecule_complex import MoleculeComplex
 from fplip.all_atom_cuda.cuda_detector import CudaInteractionDetector
+from fplip.all_atom_cuda.numpy_backend import NumPyBackend
 
-# Try to import Torch backend
+# Try to import Torch backend; it is only usable when a CUDA device is present
 try:
+    import torch
+
     from fplip.all_atom_cuda.torch_backend import TorchBackend
-    TORCH_AVAILABLE = True
-except ImportError:
+    TORCH_AVAILABLE = torch.cuda.is_available()
+except Exception:
     TORCH_AVAILABLE = False
 
-# Try to import CuPy backend
+# Try to import CuPy backend; it is only usable when a CUDA device is present
 try:
+    import cupy as cp
+
     from fplip.all_atom_cuda.cupy_backend import CuPyBackend
-    CUPY_AVAILABLE = True
-except ImportError:
+    CUPY_AVAILABLE = cp.cuda.runtime.getDeviceCount() > 0
+except Exception:
     CUPY_AVAILABLE = False
 
-# Default backend for tests - use torch if available, otherwise numpy
-DEFAULT_BACKEND = os.environ.get('ALL_ATOM_CUDA_TEST_BACKEND', 'torch' if TORCH_AVAILABLE else 'numpy')
+# Default backend for tests: torch first, then cupy, then numpy.
+# ALL_ATOM_CUDA_TEST_BACKEND overrides the auto-detection.
+DEFAULT_BACKEND = os.environ.get('ALL_ATOM_CUDA_TEST_BACKEND') or (
+    'torch' if TORCH_AVAILABLE else 'cupy' if CUPY_AVAILABLE else 'numpy')
 
 
 def get_backend(backend_name=None):
@@ -42,7 +48,9 @@ def get_backend(backend_name=None):
     """
     name = backend_name or DEFAULT_BACKEND
 
-    if name == 'cupy':
+    if name == 'numpy':
+        return NumPyBackend()
+    elif name == 'cupy':
         if not CUPY_AVAILABLE:
             raise ImportError("CuPy is not available")
         return CuPyBackend()
@@ -67,13 +75,9 @@ class AllAtomCUDAPiStackingTest(unittest.TestCase):
         """Helper method to analyze a PDB file using CudaInteractionDetector."""
         mol = MoleculeComplex()
         mol.load_pdb(self.test_data_dir + pdb_file)
-        props = AtomProperties(mol.atom_container)
-        detector = CudaInteractionDetector(
-            mol.atom_container, props, mol.residues,
-            backend=self.backend
-        )
+        detector = CudaInteractionDetector(mol, backend=self.backend)
         interactions = detector.detect_all()
-        return interactions, mol, props
+        return interactions, mol
 
     def test_4dst_pistacking_detection(self):
         """Test pi-stacking detection for 4dst with GCP ligand.
@@ -81,7 +85,7 @@ class AllAtomCUDAPiStackingTest(unittest.TestCase):
         Original PLIP test: Consistent ring detection
         Expected: Pi-stacking between GCP and protein residues
         """
-        interactions, mol, props = self._analyze_complex('4dst_protonated.pdb')
+        interactions, _ = self._analyze_complex('4dst_protonated.pdb')
         pistacking = interactions.get('pistacking', [])
 
         # Should detect pi-stacking interactions
@@ -97,7 +101,7 @@ class AllAtomCUDAPiStackingTest(unittest.TestCase):
 
     def test_pistacking_geometry(self):
         """Test that detected pi-stacking has reasonable geometry."""
-        interactions, mol, props = self._analyze_complex('4dst_protonated.pdb')
+        interactions, _ = self._analyze_complex('4dst_protonated.pdb')
         pistacking = interactions.get('pistacking', [])
 
         for ps in pistacking:
@@ -111,7 +115,7 @@ class AllAtomCUDAPiStackingTest(unittest.TestCase):
 
     def test_pistacking_types(self):
         """Test detection of parallel and perpendicular pi-stacking."""
-        interactions, mol, props = self._analyze_complex('4dst_protonated.pdb')
+        interactions, _ = self._analyze_complex('4dst_protonated.pdb')
         pistacking = interactions.get('pistacking', [])
 
         has_parallel = False
@@ -133,14 +137,14 @@ class AllAtomCUDAPiStackingTest(unittest.TestCase):
         """Test that aromatic rings are correctly identified."""
         mol = MoleculeComplex()
         mol.load_pdb(self.test_data_dir + '4dst_protonated.pdb')
-        props = AtomProperties(mol.atom_container)
 
         # Should detect aromatic rings
-        self.assertTrue(len(props.rings) > 0,
+        rings = mol.interaction_sites.ring_views
+        self.assertTrue(len(rings) > 0,
                        "Should detect aromatic rings")
 
         # Check ring properties
-        for ring in props.rings:
+        for ring in rings:
             self.assertIn('center', ring, "Ring should have center")
             self.assertIn('normal', ring, "Ring should have normal")
             self.assertIn('indices', ring, "Ring should have atom indices")
@@ -150,7 +154,7 @@ class AllAtomCUDAPiStackingTest(unittest.TestCase):
         angles = set()
 
         for _ in range(5):
-            interactions, mol, props = self._analyze_complex('4dst_protonated.pdb')
+            interactions, _ = self._analyze_complex('4dst_protonated.pdb')
             pistacking = interactions.get('pistacking', [])
 
             if pistacking:
@@ -166,7 +170,7 @@ class AllAtomCUDAPiStackingTest(unittest.TestCase):
         1vsn contains aromatic residues that may stack with each other
         or with the NFT ligand.
         """
-        interactions, mol, props = self._analyze_complex('1vsn.pdb')
+        interactions, _ = self._analyze_complex('1vsn.pdb')
         pistacking = interactions.get('pistacking', [])
 
         # May or may not detect pi-stacking depending on structure
@@ -175,7 +179,7 @@ class AllAtomCUDAPiStackingTest(unittest.TestCase):
 
     def test_pication_detection(self):
         """Test pi-cation interaction detection."""
-        interactions, mol, props = self._analyze_complex('1vsn.pdb')
+        interactions, _ = self._analyze_complex('1vsn.pdb')
         pication = interactions.get('pication', [])
 
         # Pi-cation interactions may or may not be present

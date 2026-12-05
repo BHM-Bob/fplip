@@ -7,6 +7,7 @@ Performance benchmarks for trajectory analysis:
 - Frame iteration performance
 - Water loading performance
 """
+import os
 import time
 import unittest
 from pathlib import Path
@@ -16,8 +17,50 @@ from lazydock.gmx.mda.convert import PDBConverter
 from lazydock.gmx.mda.utils import filter_atoms_by_chains
 from tqdm import tqdm
 
+from fplip.all_atom_cuda.cupy_backend import CuPyBackend
 from fplip.all_atom_cuda.numpy_backend import NumPyBackend
+from fplip.all_atom_cuda.torch_backend import TorchBackend
 from fplip.all_atom_cuda.trajectory_analyzer import TrajectoryAnalyzer
+
+# Try to use Torch backend; it is only usable when a CUDA device is present
+try:
+    import torch
+    TORCH_AVAILABLE = torch.cuda.is_available()
+except Exception:
+    TORCH_AVAILABLE = False
+
+# Try to use CuPy backend; it is only usable when a CUDA device is present
+try:
+    import cupy as cp
+    CUPY_AVAILABLE = cp.cuda.runtime.getDeviceCount() > 0
+except Exception:
+    CUPY_AVAILABLE = False
+
+# Default backend for benchmarks: torch first, then cupy, then numpy.
+# ALL_ATOM_CUDA_TEST_BACKEND overrides the auto-detection.
+DEFAULT_BACKEND = os.environ.get('ALL_ATOM_CUDA_TEST_BACKEND') or (
+    'torch' if TORCH_AVAILABLE else 'cupy' if CUPY_AVAILABLE else 'numpy')
+
+
+def get_backend(backend_name=None):
+    """Get compute backend by name.
+
+    Args:
+        backend_name: Backend name ('numpy', 'cupy', 'torch') or None for default
+
+    Returns:
+        ComputeBackend instance
+    """
+    name = backend_name or DEFAULT_BACKEND
+
+    if name == 'numpy':
+        return NumPyBackend()
+    elif name == 'cupy':
+        return CuPyBackend()
+    elif name == 'torch':
+        return TorchBackend()
+    else:
+        raise ValueError(f"Unknown backend: {name}")
 
 TEST_DATA_DIR = Path(__file__).parent.parent.parent.parent / 'test_data'
 
@@ -31,7 +74,14 @@ class TrajectoryAnalyzerPerformanceTest(unittest.TestCase):
         cls.xtc = str(TEST_DATA_DIR / "pull/pull_center.xtc")
         cls.gro = str(TEST_DATA_DIR / "pull/pull.gro")
 
-        cls.analyzer = TrajectoryAnalyzer(cls.tpr, cls.xtc, cls.gro, tolerance=1e-4)
+    def setUp(self):
+        """Each benchmark needs a pristine analyzer.
+
+        ``load_waters()`` appends atoms to the chemistry layer and refuses to run
+        once a detector exists, so the analyzer cannot be shared across test
+        methods.
+        """
+        self.analyzer = TrajectoryAnalyzer(self.tpr, self.xtc, self.gro, tolerance=1e-4)
 
     def test_universe_loading_performance(self):
         """Benchmark MDA universe loading."""
@@ -148,7 +198,7 @@ class TrajectoryAnalyzerPerformanceTest(unittest.TestCase):
         self.analyzer.load_molecule(pdb_str, as_string=True)
         self.analyzer.align_with_mda(frame=0)
         self.analyzer.load_waters('SOL')
-        self.analyzer.setup_detector(backend=NumPyBackend())
+        self.analyzer.setup_detector(backend=get_backend())
 
         read_times, times, water_filter_times = [], [], []
         for frame_idx in tqdm(range(10), desc="test_coordinate_update_performance"):
@@ -182,7 +232,7 @@ class TrajectoryAnalyzerPerformanceTest(unittest.TestCase):
         self.analyzer.load_molecule(pdb_str, as_string=True)
         self.analyzer.align_with_mda(frame=0)
         self.analyzer.load_waters('SOL')
-        self.analyzer.setup_detector(backend=NumPyBackend())
+        self.analyzer.setup_detector(backend=get_backend())
         self.analyzer.update_frame(0)
 
         times = []
@@ -216,7 +266,9 @@ class TrajectoryAnalyzerPerformanceTest(unittest.TestCase):
             times.append(elapsed)
 
         n_waters = len(self.analyzer.water_atoms)
-        n_water_residues = len(self.analyzer.water_residues)
+        # ``water_residues`` only exists after setup_detector(); load_waters()
+        # publishes the residues as ``water_residues_dict``.
+        n_water_residues = len(self.analyzer.water_residues_dict)
 
         print(f"\n[PERF] Water loading (load_waters):")
         print(f"  Average: {np.mean(times)*1000:.2f} ms")
@@ -234,7 +286,7 @@ class TrajectoryAnalyzerPerformanceTest(unittest.TestCase):
         self.analyzer.load_molecule(pdb_str, as_string=True)
         self.analyzer.align_with_mda(frame=0)
         self.analyzer.load_waters('SOL')
-        self.analyzer.setup_detector(backend=NumPyBackend())
+        self.analyzer.setup_detector(backend=get_backend())
         self.analyzer.precompute_detector_once()
 
         n_frames = 10
@@ -271,7 +323,7 @@ class TrajectoryAnalyzerPerformanceTest(unittest.TestCase):
         self.analyzer.load_molecule(pdb_str, as_string=True)
         self.analyzer.align_with_mda(frame=0)
         self.analyzer.load_waters('SOL')
-        self.analyzer.setup_detector(backend=NumPyBackend())
+        self.analyzer.setup_detector(backend=get_backend())
 
         start = time.perf_counter()
         self.analyzer.precompute_detector_once()

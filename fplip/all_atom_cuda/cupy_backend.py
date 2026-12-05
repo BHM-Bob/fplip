@@ -15,7 +15,7 @@ Note:
 
 GPU-Centric Mode:
     All computations stay on GPU. Results are returned as cupy arrays.
-    Data is only transferred back to CPU when explicitly requested via to_numpy(force=True).
+    Data is only transferred back to CPU when explicitly requested via to_numpy().
 """
 
 from typing import Optional, Tuple, Union
@@ -35,7 +35,7 @@ class CuPyBackend(ComputeBackend):
     GPU-Centric Design:
     - All computations stay on GPU
     - Results are returned as cupy arrays (not numpy arrays)
-    - CPU conversion only happens when to_numpy(force=True) is called
+    - CPU conversion only happens when to_numpy() is called
 
     Parameters
     ----------
@@ -86,8 +86,7 @@ class CuPyBackend(ComputeBackend):
         return self._cp.asarray(arr)
 
     def to_numpy(self, arr: Union[np.ndarray, 'cupy.ndarray']) -> Union[np.ndarray, 'cupy.ndarray']:
-        """Convert array to numpy (CPU).
-        """
+        """Convert a cupy array to numpy (CPU); numpy input is returned as-is."""
         if isinstance(arr, self._cp.ndarray):
             return arr.get()
         return arr

@@ -24,7 +24,6 @@ from typing import Any, Dict, List, Optional
 
 from tqdm import tqdm
 
-from fplip.all_atom.atom_properties import AtomProperties
 from fplip.all_atom.cli import (AllAtomJSONEncoder, _merge_receptor_ligand,
                                 _parse_dock_pdbqt, _serialize_details)
 from fplip.all_atom.molecule_complex import MoleculeComplex
@@ -126,12 +125,8 @@ def _analyze_conformation(complex_data: Dict, nohydro: bool,
         mol.load_pdb(temp_path, as_string=False)
         mol.build_distance_matrix()
 
-        # Detect atom properties
-        props = AtomProperties(mol.atom_container)
-
         # Detect interactions
-        detector = CudaInteractionDetector(mol.atom_container, props,
-                                           mol.residues, backend=backend)
+        detector = CudaInteractionDetector(mol, backend=backend)
         interactions = detector.detect_all(verbose=verbose)
 
         return {
@@ -172,12 +167,8 @@ def cmd_analyze(args):
         print(f"  Loaded {len(mol.atom_container)} atoms")
         print(f"  Found {len(mol.residues)} residues")
 
-        # Detect atom properties
-        props = AtomProperties(mol.atom_container)
-
         # Detect interactions
-        detector = CudaInteractionDetector(mol.atom_container, props,
-                                           mol.residues, backend=backend)
+        detector = CudaInteractionDetector(mol, backend=backend)
         interactions = detector.detect_all(verbose=args.verbose)
 
         # Count interactions

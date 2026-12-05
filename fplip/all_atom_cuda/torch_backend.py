@@ -15,7 +15,7 @@ Note:
 
 GPU-Centric Mode:
     All computations stay on GPU. Results are returned as torch tensors.
-    Data is only transferred back to CPU when explicitly requested via to_numpy(force=True).
+    Data is only transferred back to CPU when explicitly requested via to_numpy().
 """
 
 from __future__ import annotations
@@ -38,15 +38,17 @@ class TorchBackend(ComputeBackend):
     GPU-Centric Design:
     - All computations stay on GPU
     - Results are returned as torch tensors (not numpy arrays)
-    - CPU conversion only happens when to_numpy(force=True) is called
+    - CPU conversion only happens when to_numpy() is called
 
     Parameters
     ----------
-    device : str
-        PyTorch device string (default: 'cuda:0')
+    device : str or int
+        PyTorch device. A device string ('cuda:0', 'cpu'), an accelerator index
+        (``0`` is shorthand for the current accelerator, i.e. 'cuda:0'), or an
+        existing ``torch.device`` object (default: 'cuda:0')
     """
 
-    def __init__(self, device: str = 'cuda:0'):
+    def __init__(self, device: Union[str, int] = 'cuda:0'):
         try:
             import torch
             self._torch = torch
@@ -96,12 +98,7 @@ class TorchBackend(ComputeBackend):
         return self._torch.from_numpy(np.asarray(arr)).to(self._device)
 
     def to_numpy(self, arr: Union[np.ndarray, "torch.Tensor"]) -> Union[np.ndarray, "torch.Tensor"]:
-        """Convert array to numpy (CPU) if force=True, otherwise keep on device.
-
-        GPU-Centric Mode:
-        - If force=False (default): returns tensor on GPU
-        - If force=True: transfers to CPU and returns numpy array
-        """
+        """Convert a tensor to numpy (CPU); numpy input is returned as-is."""
         if isinstance(arr, self._torch.Tensor):
             return arr.detach().cpu().numpy()
         return arr

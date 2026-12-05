@@ -86,7 +86,7 @@ class ComputeBackend(ABC):
         pass
 
     @abstractmethod
-    def to_numpy(self, arr, force: bool = False) -> np.ndarray:
+    def to_numpy(self, arr) -> np.ndarray:
         """Transfer a device array back to numpy (CPU).
 
         In GPU-centric mode, this should only be called when explicitly
@@ -96,14 +96,11 @@ class ComputeBackend(ABC):
         ----------
         arr : device array or np.ndarray
             Input array (on device or already numpy)
-        force : bool
-            If True, always convert to numpy (for final output)
-            If False, may return device array for GPU backends
 
         Returns
         -------
-        np.ndarray or device array
-            Array on CPU (if force=True or CPU backend) or device
+        np.ndarray
+            Array on CPU
         """
         pass
 

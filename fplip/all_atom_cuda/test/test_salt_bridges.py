@@ -11,26 +11,32 @@ import os
 import unittest
 from pathlib import Path
 
-from fplip.all_atom.atom_properties import AtomProperties
 from fplip.all_atom.molecule_complex import MoleculeComplex
 from fplip.all_atom_cuda import CudaInteractionDetector
+from fplip.all_atom_cuda.numpy_backend import NumPyBackend
 
-# Try to import Torch backend
+# Try to import Torch backend; it is only usable when a CUDA device is present
 try:
+    import torch
+
     from fplip.all_atom_cuda.torch_backend import TorchBackend
-    TORCH_AVAILABLE = True
-except ImportError:
+    TORCH_AVAILABLE = torch.cuda.is_available()
+except Exception:
     TORCH_AVAILABLE = False
 
-# Try to import CuPy backend
+# Try to import CuPy backend; it is only usable when a CUDA device is present
 try:
+    import cupy as cp
+
     from fplip.all_atom_cuda.cupy_backend import CuPyBackend
-    CUPY_AVAILABLE = True
-except ImportError:
+    CUPY_AVAILABLE = cp.cuda.runtime.getDeviceCount() > 0
+except Exception:
     CUPY_AVAILABLE = False
 
-# Default backend for tests - use torch if available, otherwise numpy
-DEFAULT_BACKEND = os.environ.get('ALL_ATOM_CUDA_TEST_BACKEND', 'torch' if TORCH_AVAILABLE else 'numpy')
+# Default backend for tests: torch first, then cupy, then numpy.
+# ALL_ATOM_CUDA_TEST_BACKEND overrides the auto-detection.
+DEFAULT_BACKEND = os.environ.get('ALL_ATOM_CUDA_TEST_BACKEND') or (
+    'torch' if TORCH_AVAILABLE else 'cupy' if CUPY_AVAILABLE else 'numpy')
 
 
 def get_backend(backend_name=None):
@@ -44,7 +50,9 @@ def get_backend(backend_name=None):
     """
     name = backend_name or DEFAULT_BACKEND
 
-    if name == 'cupy':
+    if name == 'numpy':
+        return NumPyBackend()
+    elif name == 'cupy':
         if not CUPY_AVAILABLE:
             raise ImportError("CuPy is not available")
         return CuPyBackend()
@@ -69,13 +77,9 @@ class AllAtomCUDASaltBridgeTest(unittest.TestCase):
         """Helper method to analyze a PDB file using CudaInteractionDetector."""
         mol = MoleculeComplex()
         mol.load_pdb(self.test_data_dir + pdb_file)
-        props = AtomProperties(mol.atom_container)
-        detector = CudaInteractionDetector(
-            mol.atom_container, props, mol.residues,
-            backend=self.backend
-        )
+        detector = CudaInteractionDetector(mol, backend=self.backend)
         interactions = detector.detect_all()
-        return interactions, mol, props
+        return interactions, mol
 
     def test_4yb0_phosphate_groups(self):
         """Test phosphate group detection for nucleic acid ligand C2E (4yb0).
@@ -85,24 +89,25 @@ class AllAtomCUDASaltBridgeTest(unittest.TestCase):
         """
         mol = MoleculeComplex()
         mol.load_pdb(self.test_data_dir + '4yb0.pdb')
-        props = AtomProperties(mol.atom_container)
 
-        # Should identify phosphate groups
-        neg_charged = props.get_neg_charged()
+        # Should identify phosphate groups. The negative charge sits on the
+        # deprotonated oxygens, not on the phosphorus itself.
+        neg_charged = [mol.atom_container[idx]
+                       for idx in mol.interaction_sites.negative_atoms]
 
-        # Find phosphate atoms in C2E
-        c2e_phosphate = [atom for atom in neg_charged
-                        if atom.resname == 'C2E' and atom.atomic_num == 15]
-
-        self.assertTrue(len(c2e_phosphate) > 0,
-                       "Should identify phosphate groups in C2E")
-
-        # Should also identify oxygen atoms attached to phosphate
+        # Find the phosphate oxygens of C2E (c-di-GMP)
         c2e_phosphate_o = [atom for atom in neg_charged
                           if atom.resname == 'C2E' and atom.atomic_num == 8]
 
         self.assertTrue(len(c2e_phosphate_o) > 0,
                        "Should identify phosphate oxygen atoms in C2E")
+
+        # Phosphorus is strongly delta-positive and is not a charge atom
+        c2e_phosphorus = [atom for atom in neg_charged
+                         if atom.resname == 'C2E' and atom.atomic_num == 15]
+
+        self.assertEqual(c2e_phosphorus, [],
+                         "Phosphorus should not be reported as a charge atom")
 
     def test_1vsn_saltbridge_detection(self):
         """Test salt bridge detection for 1vsn.
@@ -110,7 +115,7 @@ class AllAtomCUDASaltBridgeTest(unittest.TestCase):
         1vsn contains charged residues (ARG, LYS, ASP, GLU)
         that may form salt bridges.
         """
-        interactions, _, _ = self._analyze_complex('1vsn.pdb')
+        interactions, _ = self._analyze_complex('1vsn.pdb')
         saltbridges = interactions.get('saltbridge', [])
 
         # Should detect salt bridges
@@ -119,7 +124,7 @@ class AllAtomCUDASaltBridgeTest(unittest.TestCase):
 
     def test_saltbridge_geometry(self):
         """Test that detected salt bridges have reasonable geometry."""
-        interactions, _, _ = self._analyze_complex('1vsn.pdb')
+        interactions, _ = self._analyze_complex('1vsn.pdb')
         saltbridges = interactions.get('saltbridge', [])
 
         for sb in saltbridges:
@@ -143,15 +148,16 @@ class AllAtomCUDASaltBridgeTest(unittest.TestCase):
         """Test that charged groups are correctly identified."""
         mol = MoleculeComplex()
         mol.load_pdb(self.test_data_dir + '1vsn.pdb')
-        props = AtomProperties(mol.atom_container)
 
         # Should identify positive charges
-        pos_charged = props.get_pos_charged()
+        pos_charged = [mol.atom_container[idx]
+                       for idx in mol.interaction_sites.positive_atoms]
         self.assertTrue(len(pos_charged) > 0,
                        "Should identify positively charged groups")
 
         # Should identify negative charges
-        neg_charged = props.get_neg_charged()
+        neg_charged = [mol.atom_container[idx]
+                       for idx in mol.interaction_sites.negative_atoms]
         self.assertTrue(len(neg_charged) > 0,
                        "Should identify negatively charged groups")
 
@@ -172,7 +178,7 @@ class AllAtomCUDASaltBridgeTest(unittest.TestCase):
 
         Original PLIP test case for salt bridges.
         """
-        interactions, _, _ = self._analyze_complex('1x0n_state_1.pdb')
+        interactions, _ = self._analyze_complex('1x0n_state_1.pdb')
         saltbridges = interactions.get('saltbridge', [])
 
         # Should detect salt bridges
@@ -192,7 +198,7 @@ class AllAtomCUDASaltBridgeTest(unittest.TestCase):
         counts = []
 
         for _ in range(3):
-            interactions, _, _ = self._analyze_complex('1vsn.pdb')
+            interactions, _ = self._analyze_complex('1vsn.pdb')
             saltbridges = interactions.get('saltbridge', [])
             counts.append(len(saltbridges))
 

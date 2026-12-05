@@ -40,7 +40,6 @@ from tqdm import tqdm
 
 sys.path.insert(0, str((Path(__file__).parent / '../../..').resolve()))
 
-from fplip.all_atom.atom_properties import AtomProperties
 from fplip.all_atom.interaction_detector import UnifiedInteractionDetector
 from fplip.all_atom.molecule_complex import MoleculeComplex
 from fplip.basic import config
@@ -231,24 +230,20 @@ def process_pdb_detailed(pdbfile: str, backend: str = 'numpy') -> Tuple[Analysis
     
     # Analyze interactions
     analysis_start = time.perf_counter()
-    props = AtomProperties(mol.atom_container)
-    
+
     # Create detector based on backend choice
     if backend == 'cupy':
         from fplip.all_atom_cuda import CudaInteractionDetector, CuPyBackend
-        detector = CudaInteractionDetector(mol.atom_container, props, mol.residues,
-                                           backend=CuPyBackend())
+        detector = CudaInteractionDetector(mol, backend=CuPyBackend())
     elif backend == 'torch':
         from fplip.all_atom_cuda import CudaInteractionDetector, TorchBackend
-        detector = CudaInteractionDetector(mol.atom_container, props, mol.residues,
-                                           backend=TorchBackend())
+        detector = CudaInteractionDetector(mol, backend=TorchBackend())
     elif backend == 'numpy':
         from fplip.all_atom_cuda import CudaInteractionDetector
         from fplip.all_atom_cuda.numpy_backend import NumPyBackend
-        detector = CudaInteractionDetector(mol.atom_container, props, mol.residues,
-                                           backend=NumPyBackend())
+        detector = CudaInteractionDetector(mol, backend=NumPyBackend())
     else:  # 'original' or any other value
-        detector = UnifiedInteractionDetector(mol.atom_container, props, mol.residues)
+        detector = UnifiedInteractionDetector(mol)
     
     interactions = detector.detect_all()
     analysis_end = time.perf_counter()

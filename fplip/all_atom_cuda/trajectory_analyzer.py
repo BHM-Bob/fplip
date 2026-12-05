@@ -37,32 +37,21 @@ class TrajectoryAnalyzer(_TrajectoryAnalyzer):
     4. Rapidly updating coordinates for each frame (fast)
     """
     detector: CudaInteractionDetector
-    def setup_detector(self, atom_props=None, backend: Optional[ComputeBackend] = None):
+    def setup_detector(self, backend: Optional[ComputeBackend] = None):
         """Setup interaction detector after alignment.
 
         Parameters
         ----------
-        atom_props : AtomProperties, optional
-            AtomProperties instance (created if not provided)
         backend : ComputeBackend, optional
             Compute backend instance, choose from NumPyBackend, TorchBackend and CuPyBackend
         """
         if self.mol is None:
             raise RuntimeError("Molecule not loaded. Call load_molecule() first.")
 
-        if atom_props is None:
-            from fplip.all_atom.atom_properties import AtomProperties
-            atom_props = AtomProperties(self.mol.atom_container)
-            
         if backend is None:
             backend = NumPyBackend()
 
-        self.detector = CudaInteractionDetector(
-            self.mol.atom_container,
-            atom_props,
-            self.mol.residues,
-            backend
-        )
+        self.detector = CudaInteractionDetector(self.mol, backend)
         # pre-collect data for distant water filter
         self.water_residues = [r for r in self.detector.residues if r.is_water]
         ## use index, because indexing in GPU is faster than CPU
@@ -107,9 +96,8 @@ class TrajectoryAnalyzer(_TrajectoryAnalyzer):
         # Detect interactions for each interaction-type
         ## Hydrophobic interactions
         self.detector._detect_hydrophobic()
-        ## Hydrogen bonds
-        if self.detector._has_explicit_h:
-            self.detector._detect_hbonds_case1_vectorized()
+        ## Hydrogen bonds (donor-H pairs are empty when the structure has no H)
+        self.detector._detect_hbonds()
         ## Salt bridges
         self.detector._detect_saltbridges()
         ## Pistack interactions
@@ -125,11 +113,9 @@ class TrajectoryAnalyzer(_TrajectoryAnalyzer):
         self.detector._remove_subring_duplicates()
         self.detector._refine_hbonds()
         self.detector._refine_hydrophobic()
+        self.detector._analyze_metal_geometry()
         self.detector._detect_water_bridges()
         if detect_water_bridges_plip_style:
-            self.detector._all_hba_coords = self.detector.backend.to_numpy(self.detector._all_hba_coords) # type: ignore
-            self.detector._all_hbd_don_coords = self.detector.backend.to_numpy(self.detector._all_hbd_don_coords) # type: ignore
-            self.detector._all_hbd_h_coords = self.detector.backend.to_numpy(self.detector._all_hbd_h_coords) # type: ignore
             self.detector._detect_water_bridges_plip_style()
 
         return self.detector.interactions
@@ -219,8 +205,8 @@ class TrajectoryAnalyzer(_TrajectoryAnalyzer):
         self.detector.atom_container.remain_atom_mask = np.ones(self.detector.atom_container.coords_array.shape[0], dtype=bool)
         self.detector.atom_container.remain_atom_mask[self.detector.atom_container.idx_to_array_pos_array[skip_atoms_idxs]] = False
         self.detector.atom_container.remain_atom_idxs = np.nonzero(self.detector.atom_container.remain_atom_mask)[0]
-        # remain_atom_idxs are positions; the *_set consumed by AtomProperties
-        # must hold atom indices, matching the CPU implementation.
+        # remain_atom_idxs are positions; the *_set consumed by the detector's
+        # site views must hold atom indices, matching the CPU implementation.
         self.detector.atom_container.remain_atom_idxs_set = set(
             self.detector.atom_container.array_pos_to_idx_array[
                 self.detector.atom_container.remain_atom_idxs].tolist())
@@ -250,15 +236,14 @@ def _analyzer_server(analyzer: TrajectoryAnalyzer,
         
     for fn_name, args in init_opts:
         if fn_name == "setup_detector":
-            atom_props, backend_name, device = args
+            backend_name, device = args
             if backend_name == 'cupy':
-                analyzer.setup_detector(atom_props=atom_props,
-                                        backend=CuPyBackend(device_id=device if device is not None else 0))
+                analyzer.setup_detector(
+                    backend=CuPyBackend(device_id=device if device is not None else 0))
             elif backend_name == 'torch':
-                analyzer.setup_detector(atom_props=atom_props,
-                                        backend=TorchBackend(device=device or 'cuda:0'))
+                analyzer.setup_detector(backend=TorchBackend(device=device or 'cuda:0'))
             elif backend_name == 'numpy':
-                analyzer.setup_detector(atom_props=atom_props, backend=NumPyBackend())
+                analyzer.setup_detector(backend=NumPyBackend())
         else:
             getattr(analyzer, fn_name)(*args)
 
@@ -351,9 +336,9 @@ class TrajectoryParallelAnalyzer(TrajectoryAnalyzer):
     def align_with_mda(self, frame: int = 0):
         self._init_opts.append(("align_with_mda", [frame]))
             
-    def setup_detector(self, atom_props=None, backend: Optional[ComputeBackend] = None):
+    def setup_detector(self, backend: Optional[ComputeBackend] = None):
         self.backend = backend if backend is not None else TorchBackend()
-        self._init_opts.append(("setup_detector", [atom_props, self.backend.name, self.backend.device]))
+        self._init_opts.append(("setup_detector", [self.backend.name, self.backend.device]))
             
     def precompute_detector_once(self):
         self._init_opts.append(("precompute_detector_once", []))
