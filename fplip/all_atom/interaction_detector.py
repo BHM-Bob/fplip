@@ -981,7 +981,8 @@ class UnifiedInteractionDetector:
         
         Halogen bond criteria:
         - Distance: halogen-specific thresholds (I: 4.0 Å, Br: 3.8 Å, Cl: 3.5 Å)
-        - F is excluded as halogen bond donor (too weak, high false positive rate)
+        - Donors are Cl/Br/I only; fluorine never yields a donor site
+          (see ``chemical_groups/single_atom.py``)
         - Donor angle: C-X···O > HALOGEN_DON_ANGLE - HALOGEN_ANGLE_DEV
         - Acceptor angle: Y-O···X within HALOGEN_ACC_ANGLE ± HALOGEN_ANGLE_DEV
         """
@@ -1018,10 +1019,6 @@ class UnifiedInteractionDetector:
                 
                 # Skip if same residue (unless it's a ligand)
                 if self._should_skip_interaction(residue, donor, acc):
-                    continue
-                
-                # Skip F as halogen bond donor
-                if htype == 'F':
                     continue
                 
                 # Apply halogen-specific distance threshold

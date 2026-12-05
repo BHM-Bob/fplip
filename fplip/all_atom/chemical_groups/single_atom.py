@@ -30,7 +30,10 @@ _VALENCE_ELECTRONS = {
     1: 1, 5: 3, 6: 4, 7: 5, 8: 6, 9: 7,
     14: 4, 15: 5, 16: 6, 17: 7, 35: 7, 53: 7,
 }
-_HALOGEN_SYMBOLS = {9: 'F', 17: 'Cl', 35: 'Br', 53: 'I'}
+# Halogen-bond donors. Fluorine is deliberately absent: C-F is a very weak
+# halogen-bond donor with a high false-positive rate, and F is modelled as a
+# polar hydrophobe instead (see ``_is_hydrophobic``).
+_HALOGEN_SYMBOLS = {17: 'Cl', 35: 'Br', 53: 'I'}
 
 
 def detect(atom: AtomInfo, topol: Topology) -> Optional[ChemicalGroup]:
@@ -209,7 +212,11 @@ def _count_fluorines_on_carbon(topol: Topology, f_idx: int) -> int:
 
 
 def _halogen_donor_carbon(topol: Topology, idx: int) -> int:
-    """Carbon attached to a halogen donor (exactly one C neighbour), else -1."""
+    """Carbon attached to a Cl/Br/I halogen donor (exactly one C neighbour).
+
+    Returns -1 for everything else, including fluorine: F is not a halogen-bond
+    donor in this model, so no ``HalogenDonorSite`` is emitted for it.
+    """
     if topol.z(idx) not in _HALOGEN_SYMBOLS:
         return -1
     carbons = [n for n in topol.neighbor_indices(idx) if topol.z(n) == 6]

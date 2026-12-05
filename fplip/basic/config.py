@@ -116,8 +116,10 @@ HALOGEN_DIST_MAX = 4.0  # Max. distance between oxy. and halogen (Halogen bonds 
 HALOGEN_DIST_MAX_I = 4.0  # Halogen-specific max distance for Iodine
 HALOGEN_DIST_MAX_BR = 3.8  # Halogen-specific max distance for Bromine
 HALOGEN_DIST_MAX_CL = 3.5  # Halogen-specific max distance for Chlorine
-# Fluorine is excluded as halogen bond donor (too weak, high false positive rate),
-# but allowed as halogen bond acceptor (F as halogen bond acceptor is common in biological systems)
+# Halogen-bond donors are limited to Cl/Br/I: C-F is too weak and produces too
+# many false positives (the rule lives in chemical_groups/single_atom.py, where
+# F is modelled as a polar hydrophobe instead). F is not a halogen-bond acceptor
+# either -- acceptors are N/O/S only.
 HALOGEN_ACC_ANGLE = 120  # Optimal acceptor angle (Halogen bonds in biological molecules., Auffinger)
 HALOGEN_DON_ANGLE = 165  # Optimal donor angle (Halogen bonds in biological molecules., Auffinger)
 HALOGEN_ANGLE_DEV = 30  # Max. deviation from optimal angle
