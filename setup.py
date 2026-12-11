@@ -74,7 +74,7 @@ def read_readme():
 
 setup(
     name='fplip',
-    version='1.2.0',
+    version='1.3.0',
     description='FPLIP - Fast and All atom Protein-Ligand Interaction Profiler',
     long_description=read_readme(),
     long_description_content_type='text/markdown',
