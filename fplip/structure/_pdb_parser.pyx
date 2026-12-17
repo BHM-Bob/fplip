@@ -183,6 +183,9 @@ cpdef tuple fix_pdbline(bytes pdbline_bytes, int lastnum):
         char pdbqt_replacement
         int has_pdbqt
         int effective_len
+        int start_idx
+        int end_idx
+        int all_digits
     
     # Get line pointer and length
     line_len = len(pdbline_bytes)
@@ -195,20 +198,47 @@ cpdef tuple fix_pdbline(bytes pdbline_bytes, int lastnum):
     # Check for TER record (first 3 bytes)
     if line_len >= 3 and memcmp(line_ptr, b"TER", 3) == 0:
         # Check if TER has number
-        if line_len < 11:
+        if line_len < 11:  # e.g. "TER"
             new_num = lastnum
         else:
-            # Check if positions 6-11 are empty or have number
-            is_digit_resnum = 0
+            # Check if positions 6-11 are empty or have number.
+            # PyMOL / lazydock write TER with the previous atom's serial
+            # (reused, not a new slot); such a TER must not advance the atom
+            # counter, or later ATOM serials shift while CONECT still uses
+            # the old serials.
+            # Examples (lastnum=9481):
+            #   "TER"                          -> 9481 (no serial field)
+            #   "TER        "                  -> 9481 (blank serial field)
+            #   "TER    9481      ARG D 607"   -> 9481 (reused serial)
+            #   "TER    9482      ARG D 607"   -> 9482 (next serial slot)
+            #   "TER    ABCD      ARG D 607"   -> 9482 (malformed, legacy)
+            start_idx = -1
+            end_idx = -1
             for i in range(6, min(11, line_len)):
                 if line_ptr[i] != ord(' '):
-                    is_digit_resnum = 1
-                    break
-            
-            if is_digit_resnum:
-                new_num = lastnum + 1
-            else:
+                    if start_idx < 0:
+                        start_idx = i
+                    end_idx = i
+
+            if start_idx < 0:  # e.g. "TER        "
                 new_num = lastnum
+            else:
+                all_digits = 1
+                for i in range(start_idx, end_idx + 1):
+                    if not _is_digit(line_ptr[i]):
+                        all_digits = 0
+                        break
+
+                if not all_digits:  # e.g. "TER    ABCD      ARG D 607"
+                    new_num = lastnum + 1
+                else:
+                    memset(num_buf, 0, 6)
+                    memcpy(num_buf, line_ptr + 6, 5)
+                    current_num = atoi(num_buf)
+                    if current_num == lastnum:  # e.g. "TER    9481 ..."
+                        new_num = lastnum
+                    else:  # e.g. "TER    9482 ..."
+                        new_num = lastnum + 1
         
         # Return max of new_num and lastnum to match Python behavior
         if new_num < lastnum:

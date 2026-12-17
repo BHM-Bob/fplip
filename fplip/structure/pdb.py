@@ -164,11 +164,24 @@ class PDBParser:
             self.num_fixed_lines += 1
             return None, lastnum
 
-        # TER Entries also have continuing numbering, consider them as well
+        # TER Entries also have continuing numbering, consider them as well.
+        # PyMOL / lazydock write TER with the previous atom's serial (reused,
+        # not a new slot); such a TER must not advance the atom counter, or
+        # every later ATOM serial is shifted while CONECT still uses the old
+        # serials.
+        # Examples (lastnum=9481):
+        #   "TER"                          -> 9481 (no serial field)
+        #   "TER        "                  -> 9481 (blank serial field)
+        #   "TER    9481      ARG D 607"   -> 9481 (reused serial)
+        #   "TER    9482      ARG D 607"   -> 9482 (next serial slot)
+        #   "TER    ABCD      ARG D 607"   -> 9482 (malformed, legacy)
         if pdbline.startswith('TER'):
-            if not pdbline[6:11]:  # pdb files saved from PyMol skip the number in TER entries
+            serial_field = pdbline[6:11].strip()
+            if not serial_field:  # e.g. "TER" / "TER        "
                 new_num = lastnum
-            else:
+            elif serial_field.isdigit() and int(serial_field) == lastnum:  # e.g. "TER    9481 ..."
+                new_num = lastnum
+            else:  # e.g. "TER    9482 ..." or malformed "TER    ABCD ..."
                 new_num = lastnum + 1
 
         if pdbline.startswith('ATOM'):
