@@ -147,7 +147,23 @@ class PDBParser:
         
         # Fallback to Python implementation
         return self._fix_pdbline_python(pdbline, lastnum)
-    
+
+    def _match_pdbqt_suffix(self, stripped_line):
+        """Return the PDBQT atom type at the end of a line, or None.
+
+        Mirrors Cython ``_check_pdbqt_suffix``: a single-character ``A``
+        (aromatic carbon) only counts when preceded by a space, so real element
+        symbols such as ``CA`` (calcium) are not truncated to ``C``.
+        """
+        match = self._PDBQT_PATTERN.search(stripped_line)
+        if match is None:
+            return None
+        pdbqt_type = match.group(1)
+        if (len(pdbqt_type) == 1 and match.start() > 0
+                and stripped_line[match.start() - 1] != ' '):
+            return None
+        return pdbqt_type
+
     def _fix_pdbline_python(self, pdbline, lastnum):
         """Pure Python implementation of fix_pdbline (fallback)."""
         fixed = False
@@ -216,9 +232,8 @@ class PDBParser:
 
             # Sometimes, converted PDB structures contain PDBQT atom types. Fix that.
             # 使用预编译正则替代循环
-            match = self._PDBQT_PATTERN.search(pdbline.strip())
-            if match:
-                pdbqt_type = match.group(1)
+            pdbqt_type = self._match_pdbqt_suffix(pdbline.strip())
+            if pdbqt_type:
                 pdbline = pdbline.strip()[:-2] + ' ' + self._PDBQT_MAP[pdbqt_type] + '\n'
                 self.num_fixed_lines += 1
 
@@ -264,9 +279,8 @@ class PDBParser:
                 return None, lastnum
 
             # Sometimes, converted PDB structures contain PDBQT atom types. Fix that.
-            match = self._PDBQT_PATTERN.search(pdbline.strip())
-            if match:
-                pdbqt_type = match.group(1)
+            pdbqt_type = self._match_pdbqt_suffix(pdbline.strip())
+            if pdbqt_type:
                 pdbline = pdbline.strip()[:-2] + ' ' + self._PDBQT_MAP[pdbqt_type] + ' '
                 self.num_fixed_lines += 1
 
